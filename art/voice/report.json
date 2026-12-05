@@ -1,0 +1,1041 @@
+{
+ "all": {
+  "heard": "all",
+  "ok": true,
+  "seconds": 0.81,
+  "seed": 404
+ },
+ "and": {
+  "heard": "and",
+  "ok": true,
+  "seconds": 0.82,
+  "seed": 7
+ },
+ "away": {
+  "heard": "away",
+  "ok": true,
+  "seconds": 0.49,
+  "seed": 7
+ },
+ "bad": {
+  "heard": "bad",
+  "ok": true,
+  "seconds": 0.84,
+  "seed": 7
+ },
+ "bag": {
+  "heard": "bag",
+  "ok": true,
+  "seconds": 0.54,
+  "seed": 7
+ },
+ "bat": {
+  "heard": "bat",
+  "ok": true,
+  "seconds": 0.63,
+  "seed": 7
+ },
+ "bed": {
+  "heard": "bed",
+  "ok": true,
+  "seconds": 0.51,
+  "seed": 7
+ },
+ "beg": {
+  "heard": "beg",
+  "ok": true,
+  "seconds": 0.74,
+  "seed": 1001
+ },
+ "bet": {
+  "heard": "bet",
+  "ok": true,
+  "seconds": 0.68,
+  "seed": 7
+ },
+ "big": {
+  "heard": "big",
+  "ok": true,
+  "seconds": 1.27,
+  "seed": 7
+ },
+ "bin": {
+  "heard": "bin",
+  "ok": true,
+  "seconds": 0.6,
+  "seed": 7,
+  "text": "Bin."
+ },
+ "bit": {
+  "heard": "bit",
+  "ok": true,
+  "seconds": 0.68,
+  "seed": 5150
+ },
+ "box": {
+  "heard": "box",
+  "ok": true,
+  "seconds": 0.84,
+  "seed": 7
+ },
+ "bud": {
+  "heard": "bud",
+  "ok": true,
+  "seconds": 0.66,
+  "seed": 88,
+  "text": "Bud."
+ },
+ "bug": {
+  "heard": "bug",
+  "ok": true,
+  "seconds": 0.97,
+  "seed": 7
+ },
+ "bun": {
+  "heard": "bun",
+  "ok": true,
+  "seconds": 0.33,
+  "seed": 21
+ },
+ "bus": {
+  "heard": "bus",
+  "ok": true,
+  "seconds": 0.63,
+  "seed": 21
+ },
+ "but": {
+  "heard": "but",
+  "ok": true,
+  "seconds": 0.51,
+  "seed": 7
+ },
+ "can": {
+  "heard": "can",
+  "ok": true,
+  "seconds": 0.9,
+  "seed": 21
+ },
+ "cap": {
+  "heard": "cap",
+  "ok": true,
+  "seconds": 0.55,
+  "seed": 7
+ },
+ "cat": {
+  "heard": "cat",
+  "ok": true,
+  "seconds": 0.89,
+  "seed": 21
+ },
+ "cob": {
+  "heard": "cob",
+  "ok": true,
+  "seconds": 0.72,
+  "seed": 21
+ },
+ "cod": {
+  "heard": "cod",
+  "ok": true,
+  "seconds": 0.61,
+  "seed": 21
+ },
+ "come": {
+  "heard": "come",
+  "ok": true,
+  "seconds": 0.62,
+  "seed": 21
+ },
+ "cop": {
+  "heard": "cop",
+  "ok": true,
+  "seconds": 0.65,
+  "seed": 88
+ },
+ "cot": {
+  "heard": "caught",
+  "ok": false,
+  "seconds": 0.57,
+  "seed": 7,
+  "text": "cot."
+ },
+ "cub": {
+  "heard": "cub",
+  "ok": true,
+  "seconds": 0.64,
+  "seed": 7
+ },
+ "cup": {
+  "heard": "cup",
+  "ok": true,
+  "seconds": 0.42,
+  "seed": 7
+ },
+ "cut": {
+  "heard": "cut",
+  "ok": true,
+  "seconds": 0.58,
+  "seed": 21
+ },
+ "dad": {
+  "heard": "dad",
+  "ok": true,
+  "seconds": 0.76,
+  "seed": 88
+ },
+ "den": {
+  "heard": "den",
+  "ok": true,
+  "seconds": 0.79,
+  "seed": 1001
+ },
+ "dig": {
+  "heard": "dig",
+  "ok": true,
+  "seconds": 0.53,
+  "seed": 88
+ },
+ "dip": {
+  "heard": "dip",
+  "ok": true,
+  "seconds": 0.63,
+  "seed": 7
+ },
+ "dog": {
+  "heard": "dog",
+  "ok": true,
+  "seconds": 0.58,
+  "seed": 7
+ },
+ "dot": {
+  "heard": "dot",
+  "ok": true,
+  "seconds": 1.19,
+  "seed": 7
+ },
+ "dug": {
+  "heard": "doug",
+  "ok": true,
+  "seconds": 0.77,
+  "seed": 7
+ },
+ "fan": {
+  "heard": "fan",
+  "ok": true,
+  "seconds": 0.56,
+  "seed": 88
+ },
+ "fed": {
+  "heard": "fed",
+  "ok": true,
+  "seconds": 0.57,
+  "seed": 404
+ },
+ "fig": {
+  "heard": "fig",
+  "ok": true,
+  "seconds": 0.63,
+  "seed": 7
+ },
+ "fin": {
+  "heard": "fin",
+  "ok": true,
+  "seconds": 0.56,
+  "seed": 404
+ },
+ "fit": {
+  "heard": "fit",
+  "ok": true,
+  "seconds": 0.55,
+  "seed": 404
+ },
+ "fix": {
+  "heard": "fix",
+  "ok": true,
+  "seconds": 0.7,
+  "seed": 7
+ },
+ "fog": {
+  "heard": "fog",
+  "ok": true,
+  "seconds": 0.88,
+  "seed": 7
+ },
+ "for": {
+  "heard": "four",
+  "ok": true,
+  "seconds": 0.79,
+  "seed": 21
+ },
+ "fox": {
+  "heard": "fox",
+  "ok": true,
+  "seconds": 0.67,
+  "seed": 21
+ },
+ "fun": {
+  "heard": "fun",
+  "ok": true,
+  "seconds": 0.86,
+  "seed": 7
+ },
+ "gas": {
+  "heard": "gas",
+  "ok": true,
+  "seconds": 0.69,
+  "seed": 21
+ },
+ "get": {
+  "heard": "get",
+  "ok": true,
+  "seconds": 0.42,
+  "seed": 7
+ },
+ "go": {
+  "heard": "go",
+  "ok": true,
+  "seconds": 0.6,
+  "seed": 7
+ },
+ "gum": {
+  "heard": "gum",
+  "ok": true,
+  "seconds": 0.63,
+  "seed": 404
+ },
+ "had": {
+  "heard": "had",
+  "ok": true,
+  "seconds": 0.86,
+  "seed": 7
+ },
+ "ham": {
+  "heard": "ham",
+  "ok": true,
+  "seconds": 0.92,
+  "seed": 21
+ },
+ "hat": {
+  "heard": "shimmy hat",
+  "ok": true,
+  "seconds": 1.44,
+  "seed": 7
+ },
+ "help": {
+  "heard": "help",
+  "ok": true,
+  "seconds": 0.73,
+  "seed": 21
+ },
+ "hen": {
+  "heard": "hen",
+  "ok": true,
+  "seconds": 0.74,
+  "seed": 31337
+ },
+ "here": {
+  "heard": "here",
+  "ok": true,
+  "seconds": 0.75,
+  "seed": 7
+ },
+ "hid": {
+  "heard": "hide",
+  "ok": false,
+  "seconds": 0.71,
+  "seed": 7,
+  "text": "hid."
+ },
+ "hip": {
+  "heard": "hip",
+  "ok": true,
+  "seconds": 0.59,
+  "seed": 7
+ },
+ "hit": {
+  "heard": "hit",
+  "ok": true,
+  "seconds": 0.61,
+  "seed": 21
+ },
+ "hog": {
+  "heard": "hog",
+  "ok": true,
+  "seconds": 0.74,
+  "seed": 7
+ },
+ "hop": {
+  "heard": "hop",
+  "ok": true,
+  "seconds": 0.51,
+  "seed": 21
+ },
+ "hot": {
+  "heard": "hot",
+  "ok": true,
+  "seconds": 0.68,
+  "seed": 7
+ },
+ "hug": {
+  "heard": "hug",
+  "ok": true,
+  "seconds": 0.73,
+  "seed": 7
+ },
+ "hum": {
+  "heard": "hum",
+  "ok": true,
+  "seconds": 0.83,
+  "seed": 404,
+  "text": "Hum."
+ },
+ "hut": {
+  "heard": "hut",
+  "ok": true,
+  "seconds": 0.49,
+  "seed": 21
+ },
+ "is": {
+  "heard": "is",
+  "ok": true,
+  "seconds": 0.58,
+  "seed": 7
+ },
+ "jam": {
+  "heard": "jam",
+  "ok": true,
+  "seconds": 0.74,
+  "seed": 7
+ },
+ "jet": {
+  "heard": "jet",
+  "ok": true,
+  "seconds": 0.51,
+  "seed": 404
+ },
+ "jig": {
+  "heard": "jig",
+  "ok": true,
+  "seconds": 0.8,
+  "seed": 88
+ },
+ "job": {
+  "heard": "job",
+  "ok": true,
+  "seconds": 0.9,
+  "seed": 7
+ },
+ "jog": {
+  "heard": "jog",
+  "ok": true,
+  "seconds": 0.71,
+  "seed": 7
+ },
+ "jug": {
+  "heard": "jug",
+  "ok": true,
+  "seconds": 0.73,
+  "seed": 7
+ },
+ "jump": {
+  "heard": "jump",
+  "ok": true,
+  "seconds": 0.46,
+  "seed": 7
+ },
+ "kid": {
+  "heard": "kid",
+  "ok": true,
+  "seconds": 0.61,
+  "seed": 21
+ },
+ "kit": {
+  "heard": "kit",
+  "ok": true,
+  "seconds": 0.55,
+  "seed": 404
+ },
+ "lap": {
+  "heard": "lap",
+  "ok": true,
+  "seconds": 0.74,
+  "seed": 21
+ },
+ "led": {
+  "heard": "lead",
+  "ok": true,
+  "seconds": 0.7,
+  "seed": 7
+ },
+ "leg": {
+  "heard": "leg",
+  "ok": true,
+  "seconds": 0.65,
+  "seed": 7
+ },
+ "let": {
+  "heard": "let",
+  "ok": true,
+  "seconds": 0.39,
+  "seed": 7
+ },
+ "lid": {
+  "heard": "hey lid",
+  "ok": true,
+  "seconds": 1.11,
+  "seed": 7
+ },
+ "like": {
+  "heard": "like",
+  "ok": true,
+  "seconds": 0.83,
+  "seed": 21
+ },
+ "lip": {
+  "heard": "lip",
+  "ok": true,
+  "seconds": 0.57,
+  "seed": 7
+ },
+ "little": {
+  "heard": "little",
+  "ok": true,
+  "seconds": 0.78,
+  "seed": 7
+ },
+ "log": {
+  "heard": "log",
+  "ok": true,
+  "seconds": 1.03,
+  "seed": 21
+ },
+ "look": {
+  "heard": "look",
+  "ok": true,
+  "seconds": 0.68,
+  "seed": 7
+ },
+ "lot": {
+  "heard": "a lot",
+  "ok": true,
+  "seconds": 0.42,
+  "seed": 7
+ },
+ "mad": {
+  "heard": "mad",
+  "ok": true,
+  "seconds": 0.74,
+  "seed": 7
+ },
+ "man": {
+  "heard": "man",
+  "ok": true,
+  "seconds": 0.83,
+  "seed": 21
+ },
+ "map": {
+  "heard": "map",
+  "ok": true,
+  "seconds": 0.76,
+  "seed": 7
+ },
+ "mat": {
+  "heard": "mat",
+  "ok": true,
+  "seconds": 0.85,
+  "seed": 7
+ },
+ "men": {
+  "heard": "men",
+  "ok": true,
+  "seconds": 0.95,
+  "seed": 7
+ },
+ "met": {
+  "heard": "met",
+  "ok": true,
+  "seconds": 0.51,
+  "seed": 21
+ },
+ "mix": {
+  "heard": "mix",
+  "ok": true,
+  "seconds": 0.84,
+  "seed": 21
+ },
+ "mop": {
+  "heard": "mop",
+  "ok": true,
+  "seconds": 0.58,
+  "seed": 7
+ },
+ "mud": {
+  "heard": "mud",
+  "ok": true,
+  "seconds": 0.78,
+  "seed": 7
+ },
+ "mug": {
+  "heard": "mug",
+  "ok": true,
+  "seconds": 0.85,
+  "seed": 21
+ },
+ "my": {
+  "heard": "my",
+  "ok": true,
+  "seconds": 0.87,
+  "seed": 7
+ },
+ "nap": {
+  "heard": "nap",
+  "ok": true,
+  "seconds": 0.63,
+  "seed": 7
+ },
+ "net": {
+  "heard": "net",
+  "ok": true,
+  "seconds": 0.89,
+  "seed": 7
+ },
+ "nod": {
+  "heard": "nod",
+  "ok": true,
+  "seconds": 0.8,
+  "seed": 7
+ },
+ "not": {
+  "heard": "not",
+  "ok": true,
+  "seconds": 0.95,
+  "seed": 7
+ },
+ "nut": {
+  "heard": "nut",
+  "ok": true,
+  "seconds": 0.97,
+  "seed": 88
+ },
+ "one": {
+  "heard": "one",
+  "ok": true,
+  "seconds": 0.66,
+  "seed": 7
+ },
+ "pad": {
+  "heard": "pad",
+  "ok": true,
+  "seconds": 0.78,
+  "seed": 7
+ },
+ "pan": {
+  "heard": "pan",
+  "ok": true,
+  "seconds": 0.67,
+  "seed": 21
+ },
+ "pat": {
+  "heard": "pat",
+  "ok": true,
+  "seconds": 0.42,
+  "seed": 7
+ },
+ "peg": {
+  "heard": "peg",
+  "ok": true,
+  "seconds": 0.6,
+  "seed": 21
+ },
+ "pen": {
+  "heard": "pen",
+  "ok": true,
+  "seconds": 0.84,
+  "seed": 7
+ },
+ "pet": {
+  "heard": "pet",
+  "ok": true,
+  "seconds": 0.65,
+  "seed": 7
+ },
+ "pig": {
+  "heard": "pig",
+  "ok": true,
+  "seconds": 0.57,
+  "seed": 7
+ },
+ "pin": {
+  "heard": "pin",
+  "ok": true,
+  "seconds": 0.8,
+  "seed": 404
+ },
+ "pit": {
+  "heard": "pit",
+  "ok": true,
+  "seconds": 0.4,
+  "seed": 7
+ },
+ "play": {
+  "heard": "play",
+  "ok": true,
+  "seconds": 0.62,
+  "seed": 7
+ },
+ "pop": {
+  "heard": "pop",
+  "ok": true,
+  "seconds": 0.51,
+  "seed": 88
+ },
+ "pot": {
+  "heard": "pot",
+  "ok": true,
+  "seconds": 0.68,
+  "seed": 88
+ },
+ "pun": {
+  "heard": "pun",
+  "ok": true,
+  "seconds": 0.84,
+  "seed": 88
+ },
+ "pup": {
+  "heard": "pop",
+  "ok": false,
+  "seconds": 0.33,
+  "seed": 7,
+  "text": "pup."
+ },
+ "rag": {
+  "heard": "rag",
+  "ok": true,
+  "seconds": 0.93,
+  "seed": 21
+ },
+ "ran": {
+  "heard": "ran",
+  "ok": true,
+  "seconds": 0.74,
+  "seed": 7
+ },
+ "rap": {
+  "heard": "wrap",
+  "ok": true,
+  "seconds": 0.55,
+  "seed": 21
+ },
+ "rat": {
+  "heard": "rat",
+  "ok": true,
+  "seconds": 0.69,
+  "seed": 7
+ },
+ "red": {
+  "heard": "red",
+  "ok": true,
+  "seconds": 0.7,
+  "seed": 7
+ },
+ "rid": {
+  "heard": "rid",
+  "ok": true,
+  "seconds": 0.83,
+  "seed": 21
+ },
+ "rip": {
+  "heard": "rip",
+  "ok": true,
+  "seconds": 0.48,
+  "seed": 7
+ },
+ "rob": {
+  "heard": "rob",
+  "ok": true,
+  "seconds": 0.66,
+  "seed": 7
+ },
+ "rod": {
+  "heard": "rod",
+  "ok": true,
+  "seconds": 1.24,
+  "seed": 21
+ },
+ "rot": {
+  "heard": "rot",
+  "ok": true,
+  "seconds": 0.77,
+  "seed": 7
+ },
+ "rub": {
+  "heard": "rub",
+  "ok": true,
+  "seconds": 0.92,
+  "seed": 88
+ },
+ "rug": {
+  "heard": "rug",
+  "ok": true,
+  "seconds": 0.74,
+  "seed": 21
+ },
+ "run": {
+  "heard": "run",
+  "ok": true,
+  "seconds": 0.7,
+  "seed": 7
+ },
+ "sad": {
+  "heard": "sad",
+  "ok": true,
+  "seconds": 0.61,
+  "seed": 7
+ },
+ "said": {
+  "heard": "he said",
+  "ok": true,
+  "seconds": 0.82,
+  "seed": 7
+ },
+ "sat": {
+  "heard": "sat",
+  "ok": true,
+  "seconds": 0.76,
+  "seed": 21
+ },
+ "see": {
+  "heard": "see",
+  "ok": true,
+  "seconds": 0.97,
+  "seed": 21
+ },
+ "set": {
+  "heard": "set",
+  "ok": true,
+  "seconds": 0.74,
+  "seed": 88
+ },
+ "sip": {
+  "heard": "sip",
+  "ok": true,
+  "seconds": 0.54,
+  "seed": 88
+ },
+ "sit": {
+  "heard": "sit",
+  "ok": true,
+  "seconds": 0.83,
+  "seed": 88
+ },
+ "six": {
+  "heard": "six",
+  "ok": true,
+  "seconds": 0.96,
+  "seed": 21
+ },
+ "sob": {
+  "heard": "sob",
+  "ok": true,
+  "seconds": 0.65,
+  "seed": 7
+ },
+ "sub": {
+  "heard": "sub",
+  "ok": true,
+  "seconds": 0.74,
+  "seed": 21
+ },
+ "sum": {
+  "heard": "some",
+  "ok": true,
+  "seconds": 1.07,
+  "seed": 7
+ },
+ "sun": {
+  "heard": "son",
+  "ok": true,
+  "seconds": 0.76,
+  "seed": 21
+ },
+ "tag": {
+  "heard": "tag",
+  "ok": true,
+  "seconds": 0.68,
+  "seed": 7
+ },
+ "tan": {
+  "heard": "tan",
+  "ok": true,
+  "seconds": 0.8,
+  "seed": 7
+ },
+ "tap": {
+  "heard": "tap",
+  "ok": true,
+  "seconds": 0.5,
+  "seed": 21
+ },
+ "ten": {
+  "heard": "ten",
+  "ok": true,
+  "seconds": 0.69,
+  "seed": 21
+ },
+ "the": {
+  "heard": "the",
+  "ok": true,
+  "seconds": 0.83,
+  "seed": 7
+ },
+ "tin": {
+  "heard": "ten",
+  "ok": false,
+  "seconds": 0.51,
+  "seed": 7,
+  "text": "tin."
+ },
+ "tip": {
+  "heard": "tip",
+  "ok": true,
+  "seconds": 0.59,
+  "seed": 7
+ },
+ "to": {
+  "heard": "to",
+  "ok": true,
+  "seconds": 0.76,
+  "seed": 7
+ },
+ "top": {
+  "heard": "top",
+  "ok": true,
+  "seconds": 0.42,
+  "seed": 7
+ },
+ "tub": {
+  "heard": "tub",
+  "ok": true,
+  "seconds": 0.52,
+  "seed": 21
+ },
+ "tug": {
+  "heard": "tug",
+  "ok": true,
+  "seconds": 0.81,
+  "seed": 7
+ },
+ "two": {
+  "heard": "two",
+  "ok": true,
+  "seconds": 0.59,
+  "seed": 7
+ },
+ "up": {
+  "heard": "up",
+  "ok": true,
+  "seconds": 0.48,
+  "seed": 88
+ },
+ "van": {
+  "heard": "van",
+  "ok": true,
+  "seconds": 0.55,
+  "seed": 7
+ },
+ "vet": {
+  "heard": "vet",
+  "ok": true,
+  "seconds": 0.56,
+  "seed": 1001
+ },
+ "wag": {
+  "heard": "wag",
+  "ok": true,
+  "seconds": 0.6,
+  "seed": 7
+ },
+ "wax": {
+  "heard": "wax",
+  "ok": true,
+  "seconds": 0.75,
+  "seed": 7
+ },
+ "we": {
+  "heard": "we",
+  "ok": true,
+  "seconds": 0.6,
+  "seed": 7
+ },
+ "web": {
+  "heard": "web",
+  "ok": true,
+  "seconds": 0.62,
+  "seed": 21
+ },
+ "wed": {
+  "heard": "wed",
+  "ok": true,
+  "seconds": 0.39,
+  "seed": 21
+ },
+ "wet": {
+  "heard": "wet",
+  "ok": true,
+  "seconds": 0.81,
+  "seed": 7
+ },
+ "where": {
+  "heard": "where",
+  "ok": true,
+  "seconds": 0.92,
+  "seed": 7
+ },
+ "wig": {
+  "heard": "wig",
+  "ok": true,
+  "seconds": 0.57,
+  "seed": 21
+ },
+ "win": {
+  "heard": "win",
+  "ok": true,
+  "seconds": 0.61,
+  "seed": 404
+ },
+ "yak": {
+  "heard": "yak",
+  "ok": true,
+  "seconds": 0.67,
+  "seed": 21
+ },
+ "yam": {
+  "heard": "yam",
+  "ok": true,
+  "seconds": 0.75,
+  "seed": 7
+ },
+ "yes": {
+  "heard": "yes",
+  "ok": true,
+  "seconds": 0.72,
+  "seed": 7
+ },
+ "you": {
+  "heard": "you",
+  "ok": true,
+  "seconds": 0.34,
+  "seed": 21
+ },
+ "yum": {
+  "heard": "yum",
+  "ok": true,
+  "seconds": 0.74,
+  "seed": 7
+ },
+ "zip": {
+  "heard": "zip",
+  "ok": true,
+  "seconds": 0.67,
+  "seed": 7
+ }
+}

@@ -6,6 +6,8 @@ import { Audio } from './core/Audio';
 import { Input } from './core/Input';
 import { Hud } from './ui/Hud';
 import { Game } from './game/Game';
+import { CVC_WORDS } from './data/words';
+import { SIGHT_WORDS } from './data/sightwords';
 
 /**
  * Boot: load everything, show the title, then run the game at a fixed 60 Hz
@@ -25,7 +27,8 @@ async function boot() {
   const hud = new Hud(document.getElementById('hud')!);
   hud.setCamera(stage.camera);
 
-  await Promise.all([loadModels(), preloadBackdrop(), loadFonts(), audio.loadPhonemes()]);
+  await Promise.all([loadModels(), preloadBackdrop(), loadFonts(), audio.loadPhonemes(),
+    audio.loadWords([...CVC_WORDS, ...SIGHT_WORDS.map((s) => s.word)])]);
   const game = new Game(stage, audio, input, hud);
   (window as any).__game = game;
 

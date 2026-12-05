@@ -4,7 +4,10 @@
  * effects and the music loop — is synthesised in WebAudio, so no other audio
  * files ship.
  *
- * Phonemes play on their own bus and duck the music so the letter sound is
+ * Whole words (CVC + sight words) are Fish Audio Drama 3 takes in the "Amy A"
+ * cloned voice, made by tools/make_voice.py.
+ *
+ * Phonemes and words play on their own bus and duck the music so the letter sound is
  * always the clearest thing the player hears.
  */
 const MUTE = new URLSearchParams(location.search).has('mute');
@@ -17,6 +20,7 @@ export class Audio {
   private voice: GainNode;
   private noiseBuf: AudioBuffer;
   private phonemes = new Map<string, AudioBuffer>();
+  private words = new Map<string, AudioBuffer>();
   private lastPlay = new Map<string, number>();
   private musicOn = false;
   private step = 0;
@@ -50,6 +54,38 @@ export class Audio {
     }));
   }
 
+  /** Load the recorded words. A word with no recording just stays silent. */
+  async loadWords(list: string[]) {
+    await Promise.all([...new Set(list)].map(async (w) => {
+      try {
+        const res = await fetch(`audio/words/${w}.mp3`);
+        if (!res.ok) return;
+        this.words.set(w, await this.ctx.decodeAudioData(await res.arrayBuffer()));
+      } catch { /* missing or undecodable: silent */ }
+    }));
+  }
+
+  hasWord(w: string) { return this.words.has(w); }
+
+  /** Say a whole word. Returns its duration (0 if there is no recording). */
+  word(w: string, when = 0): number {
+    const buf = this.words.get(w);
+    if (!buf) return 0;
+    return this.playVoice(buf, when);
+  }
+
+  private playVoice(buf: AudioBuffer, when: number) {
+    const t = this.ctx.currentTime + when;
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    src.connect(this.voice);
+    src.start(t);
+    this.music.gain.cancelScheduledValues(t);
+    this.music.gain.setTargetAtTime(0.08, t, 0.03);
+    this.music.gain.setTargetAtTime(0.32, t + buf.duration + 0.1, 0.25);
+    return buf.duration;
+  }
+
   resume() { if (this.ctx.state !== 'running') this.ctx.resume(); }
 
   toggleMute() {
@@ -61,16 +97,7 @@ export class Audio {
   phoneme(ch: string, when = 0): number {
     const buf = this.phonemes.get(ch);
     if (!buf) return 0.3;
-    const t = this.ctx.currentTime + when;
-    const src = this.ctx.createBufferSource();
-    src.buffer = buf;
-    src.connect(this.voice);
-    src.start(t);
-    // duck the music under the voice
-    this.music.gain.cancelScheduledValues(t);
-    this.music.gain.setTargetAtTime(0.08, t, 0.03);
-    this.music.gain.setTargetAtTime(0.32, t + buf.duration + 0.1, 0.25);
-    return buf.duration;
+    return this.playVoice(buf, when);   // ducks the music under the voice
   }
 
   // ---------------------------------------------------------------- synth kit

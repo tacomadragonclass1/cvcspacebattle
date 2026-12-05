@@ -31,6 +31,19 @@ URL flags: `?mute` (silent), `?autostart` (skip the title screen).
     blender -b -P tools/blender/props.py     # -> asteroids.glb, token.glb
     tools/krea.py OUT.png W H SEED "prompt"  # one Krea 2 render via local ComfyUI (kept off Google Drive)
 
+## Word voice
+
+Whole words are spoken in the "Amy A" voice (Fish Audio Drama 3, cloned in the
+Drama 3 Studio console). After adding words to `src/data/words.ts` or
+`src/data/sightwords.ts`, record the new ones with:
+
+    python3 tools/make_voice.py          # only words without a recording
+    python3 tools/make_voice.py cat sun  # re-record specific words
+
+Each take is checked by speech recognition and retried with new seeds if it
+doesn't hear the right word; `art/voice/report.json` lists anything to check by ear.
+Stop the Drama 3 Studio console first if it's running (both want the GPU).
+
 See `docs/ARCHITECTURE.md` for how it fits together.
 
 Letter sounds: human recordings from Pronunciation Studio (pronunciationstudio.com),

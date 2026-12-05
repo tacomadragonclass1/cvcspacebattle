@@ -120,6 +120,13 @@ export class Director {
       }
       at += 0.35;
     }
+    // ...then the whole word in Amy's voice, all three letters lit together.
+    const word = letters.join('');
+    if (g.planner.isWord(word) && g.audio.hasWord(word)) {
+      const d = g.audio.word(word, at);
+      setTimeout(() => { g.trail.pulse[0] = g.trail.pulse[1] = g.trail.pulse[2] = 1; }, at * 1000);
+      at += d + 0.15;
+    }
     for (const [when, i] of schedule) setTimeout(() => { g.trail.pulse[i] = 1; }, when * 1000);
     this.blendLen = at + 0.2;
   }

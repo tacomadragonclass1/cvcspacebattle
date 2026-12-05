@@ -101,6 +101,7 @@ export class Tokens {
     k.dying = 0;
     this.collected++;
     g.audio.token();
+    g.audio.word(k.word, 0.12);
     g.particles.burst(k.x, k.y, 0xffd27a, 30, 12, 0.28, 0.6);
     g.rings.push({ x: k.x, y: k.y, t: 0, dur: 0.55, size: 6, color: k.reward.color });
     g.applyReward(k.reward, k.word);
