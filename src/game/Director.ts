@@ -55,12 +55,15 @@ export class Director {
         break;
       case 'blend':
         g.trail.invite = -1;
+        g.trail.readingLine = true;
         this.blendDone = false;
         this.word = g.trail.word;
         g.planner.remember(this.word);
         this.playBlend();
         break;
       case 'warning':
+        g.trail.readingLine = false;
+        g.trail.resetPath();
         g.hud.warning(2.6);
         g.audio.warning();
         break;

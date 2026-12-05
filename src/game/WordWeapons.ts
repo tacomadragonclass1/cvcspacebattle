@@ -20,7 +20,7 @@ export class WordWeapons {
   update(dt: number) {
     const g = this.g, trail = g.trail;
     this.drawBolts(dt);
-    if (!trail.weapon || !g.director.controlEnabled || !g.player.alive) return;
+    if (!trail.weapon || !g.director.controlEnabled || !g.player.alive || !g.input.fire) return;
     const def = WEAPONS[trail.weapon];
     const over = g.player.overcharge > 0;
     const interval = def.interval * (over ? 0.55 : 1);

@@ -34,7 +34,7 @@ async function boot() {
 
   title.querySelector('.loading')!.outerHTML =
     `<div class="go">PRESS SPACE OR CLICK TO LAUNCH</div>
-     <div class="keys">ARROWS / WASD — FLY &nbsp;·&nbsp; FLY THROUGH LETTERS TO BUILD A WORD &nbsp;·&nbsp; ESC — PAUSE &nbsp;·&nbsp; M — MUTE</div>`;
+     <div class="keys">ARROWS / WASD — FLY &nbsp;·&nbsp; SPACE / Z — FIRE &nbsp;·&nbsp; FLY THROUGH LETTERS TO BUILD A WORD &nbsp;·&nbsp; ESC — PAUSE &nbsp;·&nbsp; M — MUTE</div>`;
 
   let started = false;
   const launch = () => {

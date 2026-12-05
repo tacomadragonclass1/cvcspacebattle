@@ -242,7 +242,7 @@ export class Game {
     r.rotation.set(0.4, 0, Math.sin(this.time * 2) * 0.05);
     r.visible = w.t > 2 || Math.floor(this.time * 10) % 2 === 0;
     w.fireT -= dt;
-    if (w.fireT <= 0 && this.director.controlEnabled) {
+    if (w.fireT <= 0 && this.director.controlEnabled && this.input.fire) {
       w.fireT = 0.18;
       socketWorld(w.model, 'gun', tmp);
       this.shots.add({ team: 'player', kind: 'basic', x: tmp.x, y: tmp.y, vx: 40, vy: 0, r: 0.3, dmg: 1 });

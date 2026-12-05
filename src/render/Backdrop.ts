@@ -120,7 +120,7 @@ export class Backdrop {
     scene.add(this.planet);
 
     // Asteroid belts: one far drifting band and one closer, sparser band.
-    for (const [zMin, zMax, count, sMin, sMax] of [[-220, -110, 12, 3, 7], [-70, -40, 4, 1.0, 2.2]] as const) {
+    for (const [zMin, zMax, count, sMin, sMax] of [[-320, -170, 14, 4, 9]] as const) {
       for (let v = 0; v < 4; v++) {
         const rock = instance('asteroids', `rock_${v}`);
         const mesh0 = rock.root as THREE.Mesh;
@@ -195,7 +195,7 @@ export class Backdrop {
     this.planet.scale.set(d, d, 1);
     this.planetX = sizes.hw * 0.75;
     this.planet.position.set(this.planetX, sizes.hh * 0.22, this.planet.position.z);
-    this.stage.scene.fog = new THREE.FogExp2(s.fog, 0.0062);
+    this.stage.scene.fog = new THREE.FogExp2(s.fog, 0.0034);
     this.stage.keyLight.color.setHex(s.keyLight);
     this.stage.rimLight.color.setHex(s.rimLight);
   }

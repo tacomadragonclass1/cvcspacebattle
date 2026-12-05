@@ -46,6 +46,7 @@ export class Player {
     this.health = this.maxHealth; this.alive = true; this.invuln = 2;
     this.model.root.visible = true;
     for (const h of this.history) { h.x = this.x; h.y = this.y; }
+    this.g.trail?.resetPath();
   }
 
   damage(n = 1) {
@@ -100,7 +101,7 @@ export class Player {
 
     // Basic weapon: automatic twin bolts from the nose.
     this.fireT -= dt;
-    if (control && this.fireT <= 0) {
+    if (control && g.input.fire && this.fireT <= 0) {
       const rate = this.overcharge > 0 ? 0.08 : 0.14;
       this.fireT = rate;
       socketWorld(this.model, 'gun', tmp);

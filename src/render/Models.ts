@@ -42,6 +42,7 @@ export function instance(name: ModelName, sub?: string): ModelInstance {
   if (sub) {
     const part = root.getObjectByName(sub);
     if (!part) throw new Error(`${name} has no node ${sub}`);
+    part.removeFromParent();   // detach from the cloned scene, or nobody adds it to the real one
     part.position.set(0, 0, 0);
     root = part;
   }

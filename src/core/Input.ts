@@ -9,6 +9,7 @@ export class Input {
   constructor() {
     window.addEventListener('keydown', (e) => {
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
+      if (e.repeat) return;
       if (!this.keys.has(e.code)) this.pressed.add(e.code);
       this.keys.add(e.code);
     });
@@ -26,7 +27,7 @@ export class Input {
     const k = this.keys;
     let x = (k.has('ArrowRight') || k.has('KeyD') ? 1 : 0) - (k.has('ArrowLeft') || k.has('KeyA') ? 1 : 0);
     let y = (k.has('ArrowUp') || k.has('KeyW') ? 1 : 0) - (k.has('ArrowDown') || k.has('KeyS') ? 1 : 0);
-    let fire = k.has('Space');
+    let fire = k.has('Space') || k.has('KeyZ') || k.has('KeyJ');
     for (const pad of navigator.getGamepads?.() ?? []) {
       if (!pad) continue;
       const ax = pad.axes[0] ?? 0, ay = pad.axes[1] ?? 0;

@@ -107,6 +107,38 @@ function plasma(hex: number) {
 }
 
 
+/**
+ * Play-plane asteroids are OBSTACLES, so they must not look like the scenery
+ * belts behind them: lava-hot cracks glow through a scorched crust, and the
+ * glow pulses slowly. Background rocks stay plain, dim and fogged.
+ */
+export function moltenRock() {
+  const m = new THREE.MeshStandardMaterial({ color: 0x5a4a48, roughness: 0.85, metalness: 0.05, flatShading: true });
+  m.onBeforeCompile = (shader) => {
+    shader.uniforms.uTime = plasmaTime;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vRockPos;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRockPos = position;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+        varying vec3 vRockPos; uniform float uTime;
+        float rh(vec3 p) { return fract(sin(dot(p, vec3(12.9, 78.2, 37.7))) * 43758.5); }
+        float rn(vec3 p) {
+          vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(mix(rh(i), rh(i + vec3(1,0,0)), f.x), mix(rh(i + vec3(0,1,0)), rh(i + vec3(1,1,0)), f.x), f.y),
+                     mix(mix(rh(i + vec3(0,0,1)), rh(i + vec3(1,0,1)), f.x), mix(rh(i + vec3(0,1,1)), rh(i + vec3(1,1,1)), f.x), f.y), f.z);
+        }`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        float n = rn(vRockPos * 2.6) * 0.65 + rn(vRockPos * 5.7) * 0.35;
+        float crack = 1.0 - smoothstep(0.0, 0.045, abs(n - 0.5));
+        float pulse = 0.75 + 0.25 * sin(uTime * 2.2 + vRockPos.x * 3.0);
+        totalEmissiveRadiance += vec3(1.0, 0.36, 0.08) * crack * 2.8 * pulse;
+        diffuseColor.rgb *= 1.0 - crack * 0.6;`);
+  };
+  m.customProgramCacheKey = () => 'molten-rock';
+  return m;
+}
+
 export type MatFactory = () => THREE.Material;
 
 /** Factories so every model instance can own its materials (hit flashes are per instance). */
@@ -133,7 +165,7 @@ export const MATERIALS: Record<string, MatFactory> = {
     iridescence: 0.6, iridescenceIOR: 1.5, envMapIntensity: 1.4,
   }),
   rock: () => new THREE.MeshStandardMaterial({
-    color: 0x524652, roughness: 0.9, metalness: 0.05, flatShading: true,
+    color: 0x3a3646, roughness: 0.95, metalness: 0.05, flatShading: true,
   }),
   gold: () => new THREE.MeshPhysicalMaterial({
     color: 0xffc35a, roughness: 0.2, metalness: 1, clearcoat: 0.5, envMapIntensity: 2.0,

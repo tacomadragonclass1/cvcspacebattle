@@ -10,7 +10,7 @@ the letters into a weapon. The boss sheds sight words that give rewards.
     npm run build
     npm run preview          # http://127.0.0.1:4190
 
-Controls: arrows / WASD fly · fire is automatic (Space also fires) · Esc pause · M mute.
+Controls: arrows / WASD fly · hold Space (or Z, or gamepad A) to fire · Esc pause · M mute.
 URL flags: `?mute` (silent), `?autostart` (skip the title screen).
 
 ## Change the content (no code needed)

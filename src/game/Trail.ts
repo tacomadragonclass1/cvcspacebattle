@@ -11,9 +11,10 @@ import { WEAPONS, WeaponId } from '../data/weapons';
  *   slot 1 — vowel             — middle
  *   slot 2 — final consonant   — closest to the ship (rightmost)
  *
- * So the word always reads left to right. Each slot follows the ship's PAST
- * position (a short delay per slot) through a spring, which makes the chain
- * swing like something physical when the ship moves vertically.
+ * The bubbles ride the ship's actual flight PATH, Gradius-"option" style: climb
+ * or dive and they stack vertically, spreading their fire across the screen.
+ * The path also drifts slowly left with the scroll, so when the ship holds
+ * still the chain relaxes back into a horizontal, left-to-right word.
  *
  * The bubbles sit almost touching (pitch = 2.15 r): a word being blended
  * should look contiguous (lesson carried over from Bubble CVC).
@@ -21,8 +22,11 @@ import { WEAPONS, WeaponId } from '../data/weapons';
 export const BUBBLE_R = 0.95;
 const PITCH = BUBBLE_R * 2.15;
 const FIRST_GAP = 2.55;                        // ship centre -> final-consonant bubble
-const OFFSETS = [-(FIRST_GAP + PITCH * 2), -(FIRST_GAP + PITCH), -FIRST_GAP];
-const DELAY = [16, 11, 6];                     // history frames of lag per slot
+/** Arc length along the flight path from the ship to each slot. */
+const ARC = [FIRST_GAP + PITCH * 2, FIRST_GAP + PITCH, FIRST_GAP];
+/** How fast the path relaxes leftward (units/s) — the "settle back into a word" speed. */
+const DRIFT = 2.2;
+const PATH_STEP = 0.08;
 
 interface Incoming { v: BubbleVisual; slot: number; t: number; fx: number; fy: number }
 
@@ -39,6 +43,12 @@ export class Trail {
   /** Short per-slot pulse (blending playback lights each letter as its sound plays). */
   pulse = [0, 0, 0];
   invalid = 0;
+  /** While true (the word is being read aloud), hold the letters in a horizontal
+   *  left-to-right line: stacked vertically, b-u-d reads top-down as "dub". */
+  readingLine = false;
+  private lineMix = 0;
+  /** Flight path, newest point first. */
+  private path: { x: number; y: number }[] = [];
 
   constructor(private g: Game) {}
 
@@ -81,14 +91,16 @@ export class Trail {
 
   update(dt: number) {
     const g = this.g, p = g.player;
-    const h = p.history;
+    this.trackPath(dt);
+    this.lineMix += ((this.readingLine ? 1 : 0) - this.lineMix) * (1 - Math.exp(-dt * 6));
     for (let i = 0; i < 3; i++) {
-      const hp = h[DELAY[i]];
-      const tx = hp.x + OFFSETS[i];
-      const ty = hp.y + Math.sin(g.time * 1.6 + i * 0.9) * 0.12;
+      const tp = this.along(ARC[i]);
+      const m = this.lineMix;
+      const tx = tp.x + (p.x - ARC[i] - tp.x) * m;
+      const ty = tp.y + (p.y - tp.y) * m + Math.sin(g.time * 1.6 + i * 0.9) * 0.08;
       const pos = this.pos[i], vel = this.vel[i];
-      // critically-damped-ish spring
-      const k = 90, c = 16;
+      // stiff, well-damped spring: tight on the path, still a little give
+      const k = 220, c = 28;
       vel.x += ((tx - pos.x) * k - vel.x * c) * dt;
       vel.y += ((ty - pos.y) * k - vel.y * c) * dt;
       pos.x += vel.x * dt; pos.y += vel.y * dt;
@@ -162,6 +174,34 @@ export class Trail {
     this.invalid = Math.max(0, this.invalid - dt);
   }
 
+  private trackPath(dt: number) {
+    const p = this.g.player;
+    if (!this.path.length) this.resetPath();
+    const path = this.path;
+    for (const q of path) q.x -= DRIFT * dt;
+    const head = path[0];
+    if (Math.hypot(p.x - head.x, p.y - head.y) > PATH_STEP) path.unshift({ x: p.x, y: p.y });
+    if (path.length > 300) path.length = 300;
+  }
+
+  /** Point at arc length `d` behind the ship along its path (extends straight left past the end). */
+  private along(d: number) {
+    const p = this.g.player;
+    let px = p.x, py = p.y;
+    for (const q of this.path) {
+      const seg = Math.hypot(q.x - px, q.y - py);
+      if (seg >= d) { const t = d / seg; return { x: px + (q.x - px) * t, y: py + (q.y - py) * t }; }
+      d -= seg; px = q.x; py = q.y;
+    }
+    return { x: px - d, y: py };
+  }
+
+  resetPath() {
+    const p = this.g.player;
+    this.path = [];
+    for (let i = 1; i < 120; i++) this.path.push({ x: p.x - i * PATH_STEP, y: p.y });
+  }
+
   /** Bubble world positions, for weapons that fire from the letters. */
   muzzles() { return this.slots.map((s, i) => (s ? this.pos[i] : null)); }
 
@@ -170,6 +210,7 @@ export class Trail {
     for (const l of this.leaving) { this.g.stage.scene.remove(l.v.group); l.v.dispose(); }
     for (const i of this.incoming) { this.g.stage.scene.remove(i.v.group); i.v.dispose(); }
     this.slots = [null, null, null]; this.leaving = []; this.incoming = [];
+    this.readingLine = false; this.lineMix = 0;
     this.weapon = null; this.energy = 0;
   }
 }

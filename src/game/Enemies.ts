@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Game } from './Game';
 import { instance, ModelInstance, socketWorld } from '../render/Models';
+import { moltenRock } from '../render/Materials';
 import { Shape } from '../fx/Sprites';
 import { PLAY } from '../render/Stage';
 
@@ -38,6 +39,14 @@ export class Enemies {
     const m = this.pools[kind].pop() ?? (kind === 'rock'
       ? instance('asteroids', `rock_${Math.floor(Math.random() * 4)}`)
       : instance(kind === 'drone' ? 'enemy_drone' : 'enemy_swarm'));
+    if (kind === 'rock' && !(m as any).molten) {
+      // swap in the molten obstacle look (first use of this pooled instance only)
+      const mat = moltenRock();
+      m.root.traverse((o) => { if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).material = mat; });
+      m.lit.length = 0;
+      m.lit.push(mat);
+      (m as any).molten = true;
+    }
     m.root.visible = true;
     if (!m.root.parent) this.g.stage.scene.add(m.root);
     for (const mat of m.mats.get('core') ?? []) (mat as THREE.MeshBasicMaterial).color.copy(this.coreColor).multiplyScalar(5);
@@ -144,7 +153,7 @@ export class Enemies {
       e.y = e.baseY + Math.sin(e.t * e.freq + e.phase) * e.amp;
       e.fireT -= dt;
       if (e.fireT <= 0 && e.x < PLAY.halfW - 1 && e.x > p.x + 3 && g.director.enemiesMayFire) {
-        e.fireT = (2.4 + Math.random()) / (1 + g.loop * 0.2);
+        e.fireT = (3.4 + Math.random() * 1.4) / (1 + g.loop * 0.2);
         socketWorld(e.model, 'eye', tmp);
         const dx = p.x - tmp.x, dy = p.y - tmp.y, d = Math.hypot(dx, dy) || 1;
         const sp = 8 + g.loop;
@@ -171,8 +180,11 @@ export class Enemies {
     const pulse = 0.8 + Math.sin(e.t * 6) * 0.2;
     s.push(tmp.x, tmp.y, tmp.z, 1.2 * pulse, 1.2 * pulse, 0, tint.r * 2.2, tint.g * 2.2, tint.b * 2.2, 0.8, Shape.Orb);
     socketWorld(e.model, 'engine', tmp);
-    const len = e.kind === 'swarm' ? 1.6 : 1.2;
-    s.push(tmp.x + len * 0.4, tmp.y, tmp.z, len * (0.85 + Math.random() * 0.3), 0.35, 0, tint.r * 2.5, tint.g * 2.5, tint.b * 2.5, 0.8, Shape.Bolt);
+    // Exhaust, not a laser: short, soft, dim, flickering — and with a fading
+    // particle wake. (A long bright bolt behind each dart read as enemy fire.)
+    const len = e.kind === 'swarm' ? 0.7 : 0.8;
+    s.push(tmp.x + len * 0.35, tmp.y, tmp.z, len * (0.8 + Math.random() * 0.4), 0.3, 0, tint.r * 0.9, tint.g * 0.9, tint.b * 0.9, 0.6, Shape.Orb);
+    if (Math.random() < dt * 14) g.particles.emit(tmp.x + 0.2, tmp.y, tmp.z, 2, 0, 0.35, 0.22, tint, 0.9, Shape.Orb, { grow: -0.3 });
   }
 
   clear() { for (const e of this.list) e.alive = false; }
