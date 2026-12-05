@@ -87,7 +87,11 @@ async function boot() {
     if (started) {
       acc += dt;
       let steps = 0;
-      while (acc >= STEP && steps < 5) { game.update(STEP); acc -= STEP; steps++; }
+      while (acc >= STEP && steps < 5) {
+        // One bad frame must never freeze the game: report it and keep going.
+        try { game.update(STEP); } catch (e) { reportError(e); }
+        acc -= STEP; steps++;
+      }
       if (steps === 5) acc = 0;
       input.endFrame();
     } else {
@@ -95,11 +99,44 @@ async function boot() {
       game.backdrop.update(dt);
       game.particles.update(dt);
     }
-    game.render(dt);
+    try { game.render(dt); } catch (e) { reportError(e); }
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
 }
+
+/**
+ * Error box: if anything throws, show it in the corner (and keep it in
+ * window.__errors) so a crash can be reported exactly, instead of the game
+ * silently freezing. Each distinct message is shown once.
+ */
+const seen = new Map<string, number>();
+function reportError(e: unknown) {
+  const err = e as Error;
+  const msg = String(err?.message ?? e);
+  const n = (seen.get(msg) ?? 0) + 1;
+  seen.set(msg, n);
+  if (n > 1) { const el = document.getElementById('err-' + btoa(encodeURIComponent(msg)).slice(0, 16)); if (el) el.dataset.n = String(n); return; }
+  console.error('[game error]', err);
+  const g = (window as any).__game;
+  const ctx = g ? `phase ${g.director.phase}, t=${g.time.toFixed(1)}s, tokens ${g.tokens.collected}` : 'during boot';
+  ((window as any).__errors ??= []).push({ msg, stack: err?.stack, ctx });
+  let box = document.getElementById('errors');
+  if (!box) {
+    box = document.createElement('div');
+    box.id = 'errors';
+    box.style.cssText = 'position:fixed;left:12px;bottom:12px;max-width:46vw;z-index:20;font:12px/1.35 monospace;color:#ffd6d6;';
+    document.body.appendChild(box);
+  }
+  const line = document.createElement('div');
+  line.id = 'err-' + btoa(encodeURIComponent(msg)).slice(0, 16);
+  line.style.cssText = 'background:rgba(60,0,10,.85);border:1px solid #ff6a7a;padding:6px 8px;margin-top:4px;white-space:pre-wrap;';
+  const where = (err?.stack ?? '').split('\n').slice(1, 3).map((s) => s.trim()).join(' | ');
+  line.textContent = `Game error (kept running) — ${msg}\n${ctx}\n${where}`;
+  box.appendChild(line);
+}
+window.addEventListener('error', (e) => reportError(e.error ?? e.message));
+window.addEventListener('unhandledrejection', (e) => reportError(e.reason));
 
 boot().catch((e) => {
   console.error(e);
