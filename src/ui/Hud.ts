@@ -92,6 +92,7 @@ export class Hud {
   setLives(lives: number, health: number, max: number) {
     this.lastLives = lives; this.lastHealth = health;
     this.livesEl.innerHTML = Array.from({ length: Math.max(0, lives) }, () => '<i class="life"></i>').join('');
+    this.healthEl.classList.toggle('low', health === 1);
     this.healthEl.innerHTML = Array.from({ length: max }, (_, i) => `<i class="pip ${i < health ? 'on' : ''}"></i>`).join('');
   }
 
@@ -118,10 +119,11 @@ export class Hud {
     this.bossName.textContent = name;
   }
 
-  banner(a: string, b: string, seconds: number) {
+  banner(a: string, b: string, seconds: number, danger = false) {
     (this.bannerEl.querySelector('.b1') as HTMLElement).textContent = a;
     (this.bannerEl.querySelector('.b2') as HTMLElement).textContent = b;
-    this.bannerEl.classList.remove('hidden', 'warn');
+    this.bannerEl.classList.remove('hidden', 'warn', 'danger');
+    if (danger) this.bannerEl.classList.add('danger');
     this.bannerEl.style.animation = 'none';
     void this.bannerEl.offsetWidth;
     this.bannerEl.style.animation = `banner ${seconds}s ease forwards`;

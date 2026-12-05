@@ -27,6 +27,10 @@ const ARC = [FIRST_GAP + PITCH * 2, FIRST_GAP + PITCH, FIRST_GAP];
 /** How fast the path relaxes leftward (units/s) — the "settle back into a word" speed. */
 const DRIFT = 2.2;
 const PATH_STEP = 0.08;
+/** Minimum left-to-right step between letters. A perfectly vertical stack of
+ *  n-o-d reads top-down as "don"; a staircase keeps the word reading left to
+ *  right while still spreading fire vertically. 0 = allow pure vertical stacks. */
+const STAIR = BUBBLE_R * 1.15;
 
 interface Incoming { v: BubbleVisual; slot: number; t: number; fx: number; fy: number }
 
@@ -91,10 +95,22 @@ export class Trail {
 
   update(dt: number) {
     const g = this.g, p = g.player;
-    this.trackPath(dt);
+    // While the ship is dead or flying back in, the word waits where it is.
+    const waiting = !p.alive || p.entering > 0;
+    if (!waiting) this.trackPath(dt);
     this.lineMix += ((this.readingLine ? 1 : 0) - this.lineMix) * (1 - Math.exp(-dt * 6));
+    // Targets from the flight path, then the READING-ORDER rule: the letters may
+    // stack vertically, but slot 0 is never right of slot 1, nor 1 right of 2,
+    // nor 2 ahead of the ship. (Flying backwards used to make the path run ahead
+    // of the ship and the word read reversed: w-e became e-w.)
+    const targets = [0, 1, 2].map((i) => (waiting ? { x: this.pos[i].x - 0.6 * dt, y: this.pos[i].y } : this.along(ARC[i])));
+    if (!waiting) {
+      targets[2].x = Math.min(targets[2].x, p.x - 1.6);
+      targets[1].x = Math.min(targets[1].x, targets[2].x - STAIR);
+      targets[0].x = Math.min(targets[0].x, targets[1].x - STAIR);
+    }
     for (let i = 0; i < 3; i++) {
-      const tp = this.along(ARC[i]);
+      const tp = targets[i];
       const m = this.lineMix;
       const tx = tp.x + (p.x - ARC[i] - tp.x) * m;
       const ty = tp.y + (p.y - tp.y) * m + Math.sin(g.time * 1.6 + i * 0.9) * 0.08;

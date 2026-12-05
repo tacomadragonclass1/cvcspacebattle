@@ -191,7 +191,8 @@ export class Boss {
     this.x = FIGHT_X + Math.sin(this.t * 0.31) * 0.8;
 
     // contact damage
-    if (p.alive) for (const z of this.targetsCache) if (Math.hypot(z.x - p.x, z.y - p.y) < z.r * 0.85 + p.hitR) { p.damage(1); break; }
+    // body contact: one hit, and a shove away from the boss (no repeated draining)
+    if (p.alive) for (const z of this.targetsCache) if (Math.hypot(z.x - p.x, z.y - p.y) < z.r * 0.85 + p.hitR) { p.damage(1); p.knockback(p.x - z.x - 0.5, p.y - z.y); break; }
 
     if (this.attack === null) {
       this.jawTarget = 0;

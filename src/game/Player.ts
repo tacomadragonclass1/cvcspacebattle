@@ -27,6 +27,11 @@ export class Player {
   overcharge = 0;
   alive = true;
   respawnT = 0;
+  /** >0 while a new ship is flying in from the left (no control, can't be hurt). */
+  entering = 0;
+  private kx = 0; private ky = 0;          // knockback impulse
+  private alarmT = 0;
+  private debris: { obj: THREE.Object3D; vx: number; vy: number; vz: number; spin: THREE.Vector3; t: number }[] = [];
   private fireT = 0;
   private bank = 0;
   /** Ship position history, for the snake-like trailing letters. */
@@ -41,16 +46,34 @@ export class Player {
 
   get visible() { return this.model.root.visible; }
 
+  /** Fresh start (new game / continue): ship in place, no fly-in. */
   reset() {
-    this.x = -5; this.y = 0; this.vx = this.vy = 0;
-    this.health = this.maxHealth; this.alive = true; this.invuln = 2;
+    this.x = -5; this.y = 0; this.vx = this.vy = 0; this.kx = this.ky = 0;
+    this.health = this.maxHealth; this.alive = true; this.invuln = 0; this.entering = 0;
+    this.shield = 2;
     this.model.root.visible = true;
     for (const h of this.history) { h.x = this.x; h.y = this.y; }
     this.g.trail?.resetPath();
   }
 
+  /** A new ship after a death: flies in from the left edge inside a shield bubble. */
+  private respawn() {
+    this.x = -19; this.y = 0; this.vx = this.vy = 0; this.kx = this.ky = 0;
+    this.health = this.maxHealth; this.alive = true;
+    this.entering = 1.0;
+    this.shield = 3.2;                       // visible bubble = obviously safe
+    this.model.root.visible = true;
+    this.g.audio.respawn();
+  }
+
+  /** Shove the ship away (boss body contact) instead of draining health repeatedly. */
+  knockback(dx: number, dy: number) {
+    const d = Math.hypot(dx, dy) || 1;
+    this.kx = (dx / d) * 16; this.ky = (dy / d) * 16;
+  }
+
   damage(n = 1) {
-    if (!this.alive || this.invuln > 0 || this.shield > 0 || this.g.director.safe) return;
+    if (!this.alive || this.entering > 0 || this.invuln > 0 || this.shield > 0 || this.g.director.safe) return;
     this.health -= n;
     this.invuln = 1.6;
     this.g.audio.hurt();
@@ -60,15 +83,66 @@ export class Player {
     if (this.health <= 0) this.die();
   }
 
+  /**
+   * Death has to READ as death (a quiet puff looked like the game crashing):
+   * slow-motion, red flash, the ship breaks into tumbling pieces, every enemy
+   * bullet pops, and a banner says how many ships are left.
+   */
   private die() {
+    const g = this.g;
     this.alive = false;
     this.lives--;
     this.model.root.visible = false;
-    this.g.particles.explosion(this.x, this.y, 1.4, 0x5fd6ff);
-    this.g.audio.explode(true);
-    this.g.stage.addShake(1.0);
-    this.respawnT = 2.2;
-    if (this.lives < 0) this.g.gameOver();
+    g.slowmo(0.3, 0.7);
+    g.flash(0.55, 0xff2244);
+    g.stage.addShake(1.2);
+    g.particles.explosion(this.x, this.y, 1.8, 0x5fd6ff, 0xfff0d0);
+    g.rings.push({ x: this.x, y: this.y, t: 0, dur: 0.7, size: 10, color: 0x9fe8ff });
+    g.rings.push({ x: this.x, y: this.y, t: -0.1, dur: 0.8, size: 16, color: 0xff6688 });
+    g.audio.shipLost();
+    this.breakApart();
+    // pop every enemy bullet so the next ship doesn't fly into crossfire
+    for (const s of g.shots.list) if (s.team === 'enemy') g.particles.burst(s.x, s.y, 0xff7ad0, 4, 5, 0.15, 0.3);
+    g.shots.clearEnemy();
+    this.respawnT = 2.6;
+    if (this.lives < 0) { g.gameOver(); return; }
+    g.hud.banner('SHIP LOST', this.lives === 0 ? 'LAST SHIP!' : `${this.lives} SHIP${this.lives === 1 ? '' : 'S'} LEFT`, 2.3, true);
+  }
+
+  /** Throw copies of the ship's parts outward, spinning and burning. */
+  private breakApart() {
+    const scene = this.g.stage.scene;
+    const pos = new THREE.Vector3(), quat = new THREE.Quaternion(), scl = new THREE.Vector3();
+    this.model.root.updateWorldMatrix(true, true);
+    this.model.root.traverse((o) => {
+      if (!(o as THREE.Mesh).isMesh || !/^(wing|nacelle|canopy|fin|canard|spine|armour|collar)/.test(o.name)) return;
+      const c = (o as THREE.Mesh).clone();
+      o.matrixWorld.decompose(pos, quat, scl);
+      c.position.copy(pos); c.quaternion.copy(quat); c.scale.copy(scl);
+      scene.add(c);
+      const dx = pos.x - this.x, dy = pos.y - this.y;
+      const a = Math.atan2(dy || Math.random() - 0.5, dx || Math.random() - 0.5);
+      const sp = 5 + Math.random() * 7;
+      this.debris.push({ obj: c, vx: Math.cos(a) * sp - 2, vy: Math.sin(a) * sp, vz: (Math.random() - 0.3) * 6, t: 0,
+        spin: new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(10) });
+    });
+  }
+
+  private updateDebris(dt: number) {
+    for (let i = this.debris.length - 1; i >= 0; i--) {
+      const d = this.debris[i];
+      d.t += dt;
+      const k = Math.exp(-dt * 0.8);
+      d.vx *= k; d.vy *= k;
+      d.obj.position.x += d.vx * dt; d.obj.position.y += d.vy * dt; d.obj.position.z += d.vz * dt;
+      d.obj.rotation.x += d.spin.x * dt; d.obj.rotation.y += d.spin.y * dt; d.obj.rotation.z += d.spin.z * dt;
+      if (Math.random() < dt * 25) {
+        const p = d.obj.position;
+        this.g.particles.emit(p.x, p.y, p.z, -1, 0.5, 0.5, 0.35, d.t < 0.6 ? 0xffb050 : 0x8090a0, 1.8, Shape.Orb, { grow: 0.8 });
+      }
+      if (d.t > 1.6) d.obj.scale.multiplyScalar(Math.exp(-dt * 4));
+      if (d.t > 2.6) { d.obj.removeFromParent(); this.debris.splice(i, 1); }
+    }
   }
 
   update(dt: number) {
@@ -76,9 +150,30 @@ export class Player {
     this.invuln = Math.max(0, this.invuln - dt);
     this.shield = Math.max(0, this.shield - dt);
     this.overcharge = Math.max(0, this.overcharge - dt);
+    this.updateDebris(dt);
     if (!this.alive) {
-      if (this.lives >= 0 && (this.respawnT -= dt) <= 0) this.reset();
+      if (this.lives >= 0 && (this.respawnT -= dt) <= 0) this.respawn();
       return;
+    }
+    if (this.entering > 0) {
+      // fly in from the left edge, then hand control back
+      this.entering = Math.max(0, this.entering - dt);
+      const k = 1 - this.entering;
+      const e = 1 - Math.pow(1 - k, 3);
+      this.x = -19 + (-5 + 19) * e;
+      this.y += (0 - this.y) * (1 - Math.exp(-dt * 4));
+      this.model.root.position.set(this.x, this.y, 0);
+      this.model.root.rotation.set(0.38, 0, 0);
+      this.drawEngines(dt);
+      this.drawShield();
+      if (this.entering === 0) { for (const h of this.history) { h.x = this.x; h.y = this.y; } this.g.trail.resetPath(); }
+      return;
+    }
+    // low-health warning: alarm, sparks and smoke from the hull
+    if (this.health === 1) {
+      if ((this.alarmT -= dt) <= 0) { this.alarmT = 1.1; g.audio.lowHealth(); }
+      if (Math.random() < dt * 18) g.particles.emit(this.x - 0.6, this.y + 0.1, 0.5, -3, 1 + Math.random(), 0.7, 0.4, 0x707884, 1.0, Shape.Orb, { grow: 1 });
+      if (Math.random() < dt * 8) g.particles.burst(this.x - 0.3, this.y, 0xffa040, 2, 5, 0.15, 0.3);
     }
     const inp = g.input;
     const control = g.director.controlEnabled;
@@ -87,8 +182,10 @@ export class Player {
     const k = 1 - Math.exp(-dt * 14);
     this.vx += (tx - this.vx) * k;
     this.vy += (ty - this.vy) * k;
-    this.x = THREE.MathUtils.clamp(this.x + this.vx * dt, SHIP_BOUNDS.minX, SHIP_BOUNDS.maxX);
-    this.y = THREE.MathUtils.clamp(this.y + this.vy * dt, SHIP_BOUNDS.minY, SHIP_BOUNDS.maxY);
+    const kd = Math.exp(-dt * 6);
+    this.kx *= kd; this.ky *= kd;
+    this.x = THREE.MathUtils.clamp(this.x + (this.vx + this.kx) * dt, SHIP_BOUNDS.minX, SHIP_BOUNDS.maxX);
+    this.y = THREE.MathUtils.clamp(this.y + (this.vy + this.ky) * dt, SHIP_BOUNDS.minY, SHIP_BOUNDS.maxY);
     this.history.unshift(this.history.pop()!);
     this.history[0].x = this.x; this.history[0].y = this.y;
 

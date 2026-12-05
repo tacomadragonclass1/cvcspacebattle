@@ -152,6 +152,19 @@ export class Audio {
     this.tone('sine', big ? 110 : 160, 30, big ? 1.2 : 0.4, big ? 0.55 : 0.3);
   }
 
+  shipLost() {
+    this.noise(1.8, 0.55, 2600, 50, 0.7);
+    this.tone('sine', 120, 28, 1.4, 0.5);
+    [523.25, 415.3, 349.23, 261.63].forEach((f, i) => this.tone('triangle', f, f * 0.98, 0.32, 0.09, 0.35 + i * 0.2));
+  }
+
+  respawn() {
+    this.tone('sine', 220, 880, 0.6, 0.1);
+    this.noise(0.6, 0.12, 300, 4000, 1, 0, 'bandpass');
+  }
+
+  lowHealth() { this.tone('square', 880, 880, 0.09, 0.05); this.tone('square', 660, 660, 0.09, 0.05, 0.13); }
+
   hurt() { this.tone('sawtooth', 400, 80, 0.35, 0.18); this.noise(0.3, 0.2, 1500, 200); }
 
   collect() {
