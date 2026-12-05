@@ -1,1 +1,614 @@
-{}
+{
+ "all": {
+  "take": "all_s21.wav",
+  "verdict": "take"
+ },
+ "and": {
+  "verdict": "toss"
+ },
+ "away": {
+  "take": "away_s88.wav",
+  "verdict": "take"
+ },
+ "bad": {
+  "verdict": "keep"
+ },
+ "bag": {
+  "verdict": "keep"
+ },
+ "bat": {
+  "verdict": "keep"
+ },
+ "bed": {
+  "take": "bed_s404.wav",
+  "verdict": "take"
+ },
+ "beg": {
+  "take": "beg_s31337.wav",
+  "verdict": "take"
+ },
+ "bet": {
+  "verdict": "keep"
+ },
+ "big": {
+  "take": "big_s88.wav",
+  "verdict": "take"
+ },
+ "bin": {
+  "verdict": "keep"
+ },
+ "bit": {
+  "take": "bit_s88.wav",
+  "verdict": "take"
+ },
+ "box": {
+  "verdict": "keep"
+ },
+ "bud": {
+  "verdict": "keep"
+ },
+ "bug": {
+  "take": "bug_s404.wav",
+  "verdict": "take"
+ },
+ "bun": {
+  "take": "bun_s88.wav",
+  "verdict": "take"
+ },
+ "bus": {
+  "take": "bus_s31337.wav",
+  "verdict": "take"
+ },
+ "but": {
+  "verdict": "keep"
+ },
+ "can": {
+  "take": "can_s5150.wav",
+  "verdict": "take"
+ },
+ "cap": {
+  "verdict": "keep"
+ },
+ "cat": {
+  "verdict": "keep"
+ },
+ "cob": {
+  "take": "cob_s88.wav",
+  "verdict": "take"
+ },
+ "cod": {
+  "verdict": "keep"
+ },
+ "come": {
+  "verdict": "keep"
+ },
+ "cop": {
+  "verdict": "keep"
+ },
+ "cot": {
+  "take": "cot_cs7.wav",
+  "verdict": "take"
+ },
+ "cub": {
+  "verdict": "keep"
+ },
+ "cup": {
+  "take": "cup_s31337.wav",
+  "verdict": "take"
+ },
+ "cut": {
+  "take": "cut_s7.wav",
+  "verdict": "take"
+ },
+ "dad": {
+  "verdict": "keep"
+ },
+ "den": {
+  "verdict": "keep"
+ },
+ "dig": {
+  "verdict": "keep"
+ },
+ "dip": {
+  "verdict": "keep"
+ },
+ "dog": {
+  "take": "dog_s88.wav",
+  "verdict": "take"
+ },
+ "dot": {
+  "take": "dot_s404.wav",
+  "verdict": "take"
+ },
+ "dug": {
+  "verdict": "keep"
+ },
+ "fan": {
+  "verdict": "keep"
+ },
+ "fed": {
+  "verdict": "keep"
+ },
+ "fig": {
+  "take": "fig_s31337.wav",
+  "verdict": "take"
+ },
+ "fin": {
+  "verdict": "keep"
+ },
+ "fit": {
+  "verdict": "keep"
+ },
+ "fix": {
+  "verdict": "keep"
+ },
+ "fog": {
+  "verdict": "keep"
+ },
+ "for": {
+  "verdict": "keep"
+ },
+ "fox": {
+  "take": "fox_s88.wav",
+  "verdict": "take"
+ },
+ "fun": {
+  "verdict": "keep"
+ },
+ "gas": {
+  "verdict": "keep"
+ },
+ "get": {
+  "take": "get_s21.wav",
+  "verdict": "take"
+ },
+ "go": {
+  "verdict": "keep"
+ },
+ "gum": {
+  "verdict": "keep"
+ },
+ "had": {
+  "verdict": "keep"
+ },
+ "ham": {
+  "take": "ham_s88.wav",
+  "verdict": "take"
+ },
+ "hat": {
+  "verdict": "toss"
+ },
+ "help": {
+  "verdict": "keep"
+ },
+ "hen": {
+  "verdict": "keep"
+ },
+ "here": {
+  "take": "here_s5150.wav",
+  "verdict": "take"
+ },
+ "hid": {
+  "take": "hid_s2024.wav",
+  "verdict": "take"
+ },
+ "hip": {
+  "verdict": "keep"
+ },
+ "hit": {
+  "take": "hit_s88.wav",
+  "verdict": "take"
+ },
+ "hog": {
+  "take": "hog_s88.wav",
+  "verdict": "take"
+ },
+ "hop": {
+  "take": "hop_s31337.wav",
+  "verdict": "take"
+ },
+ "hot": {
+  "verdict": "keep"
+ },
+ "hug": {
+  "take": "hug_s404.wav",
+  "verdict": "take"
+ },
+ "hum": {
+  "take": "hum_cs88.wav",
+  "verdict": "take"
+ },
+ "hut": {
+  "take": "hut_s88.wav",
+  "verdict": "take"
+ },
+ "is": {
+  "take": "is_s31337.wav",
+  "verdict": "take"
+ },
+ "jam": {
+  "verdict": "keep"
+ },
+ "jet": {
+  "take": "jet_s1001.wav",
+  "verdict": "take"
+ },
+ "jig": {
+  "verdict": "keep"
+ },
+ "job": {
+  "take": "job_s88.wav",
+  "verdict": "take"
+ },
+ "jog": {
+  "take": "jog_s88.wav",
+  "verdict": "take"
+ },
+ "jug": {
+  "take": "jug_s5150.wav",
+  "verdict": "take"
+ },
+ "jump": {
+  "take": "jump_s21.wav",
+  "verdict": "take"
+ },
+ "kid": {
+  "take": "kid_s88.wav",
+  "verdict": "take"
+ },
+ "kit": {
+  "take": "kit_s1001.wav",
+  "verdict": "take"
+ },
+ "lap": {
+  "take": "lap_s1001.wav",
+  "verdict": "take"
+ },
+ "led": {
+  "verdict": "keep"
+ },
+ "leg": {
+  "take": "leg_s404.wav",
+  "verdict": "take"
+ },
+ "let": {
+  "take": "let_s5150.wav",
+  "verdict": "take"
+ },
+ "lid": {
+  "take": "lid_s1001.wav",
+  "verdict": "take"
+ },
+ "like": {
+  "take": "like_s404.wav",
+  "verdict": "take"
+ },
+ "lip": {
+  "take": "lip_s21.wav",
+  "verdict": "take"
+ },
+ "little": {
+  "take": "little_s88.wav",
+  "verdict": "take"
+ },
+ "log": {
+  "verdict": "keep"
+ },
+ "look": {
+  "verdict": "keep"
+ },
+ "lot": {
+  "take": "lot_s88.wav",
+  "verdict": "take"
+ },
+ "mad": {
+  "take": "mad_s88.wav",
+  "verdict": "take"
+ },
+ "man": {
+  "verdict": "keep"
+ },
+ "map": {
+  "take": "map_s31337.wav",
+  "verdict": "take"
+ },
+ "mat": {
+  "take": "mat_s31337.wav",
+  "verdict": "take"
+ },
+ "men": {
+  "take": "men_s5150.wav",
+  "verdict": "take"
+ },
+ "met": {
+  "take": "met_s1001.wav",
+  "verdict": "take"
+ },
+ "mix": {
+  "verdict": "keep"
+ },
+ "mop": {
+  "take": "mop_s88.wav",
+  "verdict": "take"
+ },
+ "mud": {
+  "verdict": "keep"
+ },
+ "mug": {
+  "verdict": "keep"
+ },
+ "my": {
+  "take": "my_s21.wav",
+  "verdict": "take"
+ },
+ "nap": {
+  "take": "nap_s21.wav",
+  "verdict": "take"
+ },
+ "net": {
+  "take": "net_s404.wav",
+  "verdict": "take"
+ },
+ "nod": {
+  "verdict": "keep"
+ },
+ "not": {
+  "take": "not_s21.wav",
+  "verdict": "take"
+ },
+ "nut": {
+  "verdict": "keep"
+ },
+ "one": {
+  "take": "one_s1001.wav",
+  "verdict": "take"
+ },
+ "pad": {
+  "verdict": "keep"
+ },
+ "pan": {
+  "verdict": "keep"
+ },
+ "pat": {
+  "take": "pat_s21.wav",
+  "verdict": "take"
+ },
+ "peg": {
+  "take": "peg_s2024.wav",
+  "verdict": "take"
+ },
+ "pen": {
+  "verdict": "keep"
+ },
+ "pet": {
+  "take": "pet_s31337.wav",
+  "verdict": "take"
+ },
+ "pig": {
+  "take": "pig_s88.wav",
+  "verdict": "take"
+ },
+ "pin": {
+  "verdict": "keep"
+ },
+ "pit": {
+  "take": "pit_s88.wav",
+  "verdict": "take"
+ },
+ "play": {
+  "take": "play_s88.wav",
+  "verdict": "take"
+ },
+ "pop": {
+  "take": "pop_s31337.wav",
+  "verdict": "take"
+ },
+ "pot": {
+  "take": "pot_s88.wav",
+  "verdict": "take"
+ },
+ "pun": {
+  "verdict": "keep"
+ },
+ "pup": {
+  "take": "pup_cs88.wav",
+  "verdict": "take"
+ },
+ "rag": {
+  "take": "rag_s2024.wav",
+  "verdict": "take"
+ },
+ "ran": {
+  "verdict": "keep"
+ },
+ "rap": {
+  "take": "rap_s404.wav",
+  "verdict": "take"
+ },
+ "rat": {
+  "take": "rat_s31337.wav",
+  "verdict": "take"
+ },
+ "red": {
+  "verdict": "keep"
+ },
+ "rid": {
+  "verdict": "keep"
+ },
+ "rip": {
+  "take": "rip_s88.wav",
+  "verdict": "take"
+ },
+ "rob": {
+  "verdict": "keep"
+ },
+ "rod": {
+  "take": "rod_s88.wav",
+  "verdict": "take"
+ },
+ "rot": {
+  "verdict": "keep"
+ },
+ "rub": {
+  "verdict": "keep"
+ },
+ "rug": {
+  "take": "rug_s88.wav",
+  "verdict": "take"
+ },
+ "run": {
+  "take": "run_s2024.wav",
+  "verdict": "take"
+ },
+ "sad": {
+  "verdict": "keep"
+ },
+ "said": {
+  "verdict": "keep"
+ },
+ "sat": {
+  "verdict": "keep"
+ },
+ "see": {
+  "take": "see_s5150.wav",
+  "verdict": "take"
+ },
+ "set": {
+  "verdict": "keep"
+ },
+ "sip": {
+  "verdict": "keep"
+ },
+ "sit": {
+  "take": "sit_s2024.wav",
+  "verdict": "take"
+ },
+ "six": {
+  "take": "six_s88.wav",
+  "verdict": "take"
+ },
+ "sob": {
+  "take": "sob_s88.wav",
+  "verdict": "take"
+ },
+ "sub": {
+  "take": "sub_s31337.wav",
+  "verdict": "take"
+ },
+ "sum": {
+  "take": "sum_s21.wav",
+  "verdict": "take"
+ },
+ "sun": {
+  "verdict": "keep"
+ },
+ "tag": {
+  "take": "tag_s5150.wav",
+  "verdict": "take"
+ },
+ "tan": {
+  "take": "tan_s31337.wav",
+  "verdict": "take"
+ },
+ "tap": {
+  "verdict": "keep"
+ },
+ "ten": {
+  "verdict": "keep"
+ },
+ "the": {
+  "verdict": "toss"
+ },
+ "tin": {
+  "take": "tin_s21.wav",
+  "verdict": "take"
+ },
+ "tip": {
+  "verdict": "keep"
+ },
+ "to": {
+  "take": "to_s5150.wav",
+  "verdict": "take"
+ },
+ "top": {
+  "take": "top_s88.wav",
+  "verdict": "take"
+ },
+ "tub": {
+  "verdict": "keep"
+ },
+ "tug": {
+  "take": "tug_s88.wav",
+  "verdict": "take"
+ },
+ "two": {
+  "take": "two_s88.wav",
+  "verdict": "take"
+ },
+ "up": {
+  "take": "up_s404.wav",
+  "verdict": "take"
+ },
+ "van": {
+  "take": "van_s1001.wav",
+  "verdict": "take"
+ },
+ "vet": {
+  "take": "vet_s31337.wav",
+  "verdict": "take"
+ },
+ "wag": {
+  "verdict": "keep"
+ },
+ "wax": {
+  "verdict": "keep"
+ },
+ "we": {
+  "take": "we_s404.wav",
+  "verdict": "take"
+ },
+ "web": {
+  "take": "web_s2024.wav",
+  "verdict": "take"
+ },
+ "wed": {
+  "take": "wed_s2024.wav",
+  "verdict": "take"
+ },
+ "wet": {
+  "verdict": "keep"
+ },
+ "where": {
+  "take": "where_s31337.wav",
+  "verdict": "take"
+ },
+ "wig": {
+  "take": "wig_s88.wav",
+  "verdict": "take"
+ },
+ "win": {
+  "take": "win_s5150.wav",
+  "verdict": "take"
+ },
+ "yak": {
+  "verdict": "keep"
+ },
+ "yam": {
+  "verdict": "keep"
+ },
+ "yes": {
+  "verdict": "keep"
+ },
+ "you": {
+  "take": "you_s404.wav",
+  "verdict": "take"
+ },
+ "yum": {
+  "take": "yum_s21.wav",
+  "verdict": "take"
+ },
+ "zip": {
+  "take": "zip_s88.wav",
+  "verdict": "take"
+ }
+}
