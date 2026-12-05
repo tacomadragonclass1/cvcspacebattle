@@ -1,0 +1,151 @@
+import * as THREE from 'three';
+
+/**
+ * THE VISUAL LANGUAGE, in one file.
+ *
+ * Blender exports only material NAMES (hull_white, chitin, seam_cyan ...).
+ * Every model is re-skinned here at load time, so the player ship, enemies,
+ * boss and props share one set of surfaces and can never drift apart.
+ *
+ * Emissive surfaces are MeshBasicMaterial with HDR colour (values > 1): that is
+ * what the bloom pass picks up, so "glows" is a property of the material, not
+ * of a separate light.
+ */
+
+// Procedural panel lines in OBJECT space, so plating stays glued to the hull as
+// it moves, with no UVs and no textures to load.
+const panelChunk = /* glsl */ `
+  float pHash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 17351.37); }
+  float panelLines(vec3 op, float scale, out float cellTint) {
+    vec2 p = op.xy * scale;
+    // brick layout: alternate rows offset, cells of varied width
+    float row = floor(p.y);
+    p.x += pHash(vec2(row, 3.1)) * 3.0;
+    float w = 0.9 + pHash(vec2(row, 7.7)) * 1.6;
+    vec2 c = vec2(floor(p.x / w), row);
+    vec2 f = vec2(fract(p.x / w) * w, fract(p.y));
+    cellTint = pHash(c) - 0.5;
+    float e = min(min(f.x, w - f.x), min(f.y, 1.0 - f.y));
+    return 1.0 - smoothstep(0.0, 0.035, e);
+  }
+`;
+
+function panelled(mat: THREE.MeshStandardMaterial, scale: number, depth: number) {
+  mat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vObjPos;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvObjPos = position;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vObjPos;\n' + panelChunk)
+      .replace('#include <color_fragment>', /* glsl */ `
+        #include <color_fragment>
+        float tint1, tint2;
+        float l1 = panelLines(vObjPos, ${scale.toFixed(2)}, tint1);
+        float l2 = panelLines(vObjPos.yxz * vec3(1.0, 1.0, 1.0) + 7.0, ${(scale * 2.3).toFixed(2)}, tint2) * 0.5;
+        float lines = max(l1, l2);
+        diffuseColor.rgb *= 1.0 + tint1 * 0.07;
+        diffuseColor.rgb *= 1.0 - lines * ${depth.toFixed(2)};
+      `)
+      .replace('#include <roughnessmap_fragment>', /* glsl */ `
+        #include <roughnessmap_fragment>
+        roughnessFactor = clamp(roughnessFactor + lines * 0.25 + tint1 * 0.08, 0.04, 1.0);
+      `);
+  };
+  mat.customProgramCacheKey = () => `panel-${scale}-${depth}`;
+  return mat;
+}
+
+function hdr(hex: number, k: number) {
+  return new THREE.Color(hex).multiplyScalar(k);
+}
+
+/**
+ * Living energy core: swirling plasma with a hot centre and a bright fresnel
+ * rim, so an eye or reactor reads as a glowing sphere, not a flat disc.
+ * `color` stays a THREE.Color uniform so game code can pulse it.
+ */
+export const plasmaTime = { value: 0 };
+
+function plasma(hex: number) {
+  const color = new THREE.Color(hex).multiplyScalar(4);
+  const m = new THREE.ShaderMaterial({
+    uniforms: { color: { value: color }, uTime: plasmaTime },
+    vertexShader: `
+      varying vec3 vN; varying vec3 vV; varying vec3 vP;
+      void main() {
+        vP = position;
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vN = normalize(mat3(modelMatrix) * normal);
+        vV = normalize(cameraPosition - wp.xyz);
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }`,
+    fragmentShader: `
+      uniform vec3 color; uniform float uTime;
+      varying vec3 vN; varying vec3 vV; varying vec3 vP;
+      float h(vec3 p) { return fract(sin(dot(p, vec3(12.9, 78.2, 37.7))) * 43758.5); }
+      float n3(vec3 p) {
+        vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(mix(h(i), h(i + vec3(1,0,0)), f.x), mix(h(i + vec3(0,1,0)), h(i + vec3(1,1,0)), f.x), f.y),
+                   mix(mix(h(i + vec3(0,0,1)), h(i + vec3(1,0,1)), f.x), mix(h(i + vec3(0,1,1)), h(i + vec3(1,1,1)), f.x), f.y), f.z);
+      }
+      void main() {
+        float facing = max(0.0, dot(normalize(vN), normalize(vV)));
+        vec3 p = vP * 3.0;
+        float t = uTime;
+        float sw = n3(p + vec3(t * 0.7, -t * 0.4, t * 0.3)) * 0.6 + n3(p * 2.3 - vec3(t * 0.9)) * 0.4;
+        float veins = smoothstep(0.42, 0.5, sw) - smoothstep(0.5, 0.6, sw);
+        vec3 c = color * (0.35 + sw * 0.6);
+        c += color * veins * 1.2;
+        c += vec3(1.0, 0.9, 0.95) * pow(facing, 6.0) * 2.2;        // white-hot centre
+        c += color * pow(1.0 - facing, 2.5) * 1.6;                  // rim
+        gl_FragColor = vec4(c, 1.0);
+      }`,
+  });
+  (m as any).color = color;
+  (m as any).isPlasma = true;
+  return m;
+}
+
+
+export type MatFactory = () => THREE.Material;
+
+/** Factories so every model instance can own its materials (hit flashes are per instance). */
+export const MATERIALS: Record<string, MatFactory> = {
+  hull_white: () => panelled(new THREE.MeshPhysicalMaterial({
+    color: 0xd9dce4, roughness: 0.3, metalness: 0.05, clearcoat: 0.6, clearcoatRoughness: 0.18,
+  }), 3.2, 0.55),
+  hull_dark: () => panelled(new THREE.MeshStandardMaterial({
+    color: 0x1a1c22, roughness: 0.4, metalness: 0.85,
+  }), 4.0, 0.4),
+  hull_mid: () => panelled(new THREE.MeshStandardMaterial({
+    color: 0x5a5f70, roughness: 0.32, metalness: 0.85,
+  }), 4.0, 0.35),
+  glass: () => new THREE.MeshPhysicalMaterial({
+    color: 0x05070d, roughness: 0.04, metalness: 0.2, clearcoat: 1, iridescence: 0.5,
+    iridescenceIOR: 1.6, envMapIntensity: 2.2,
+  }),
+  chitin: () => new THREE.MeshPhysicalMaterial({
+    color: 0x2a1a3c, roughness: 0.3, metalness: 0.3, clearcoat: 1, clearcoatRoughness: 0.12,
+    iridescence: 0.85, iridescenceIOR: 1.45, envMapIntensity: 1.6,
+  }),
+  chitin_edge: () => new THREE.MeshPhysicalMaterial({
+    color: 0x5a3a78, roughness: 0.26, metalness: 0.45, clearcoat: 1, clearcoatRoughness: 0.1,
+    iridescence: 0.6, iridescenceIOR: 1.5, envMapIntensity: 1.4,
+  }),
+  rock: () => new THREE.MeshStandardMaterial({
+    color: 0x524652, roughness: 0.9, metalness: 0.05, flatShading: true,
+  }),
+  gold: () => new THREE.MeshPhysicalMaterial({
+    color: 0xffc35a, roughness: 0.2, metalness: 1, clearcoat: 0.5, envMapIntensity: 2.0,
+    emissive: 0x5a3500, emissiveIntensity: 0.6,
+  }),
+  // ---- emissive: HDR colours, picked up by bloom -------------------------------
+  seam_cyan: () => new THREE.MeshBasicMaterial({ color: hdr(0x38dcff, 4.5), toneMapped: true }),
+  engine_hot: () => new THREE.MeshBasicMaterial({ color: hdr(0xff8a2a, 7) }),
+  core: () => plasma(0xff2fa8),
+  vent: () => new THREE.MeshBasicMaterial({ color: hdr(0xff8f2a, 5) }),
+  crystal: () => new THREE.MeshBasicMaterial({ color: hdr(0xbfe8ff, 3.5) }),
+};
+
+/** Base material name, ignoring Blender's ".001" suffixes. */
+export function baseName(name: string) { return name.replace(/\.\d+$/, ''); }

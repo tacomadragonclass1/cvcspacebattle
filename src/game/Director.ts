@@ -1,0 +1,236 @@
+import * as THREE from 'three';
+import type { Game } from './Game';
+import { pickWeaponFor, WEAPONS, WeaponId } from '../data/weapons';
+import { SECTORS } from '../data/sectors';
+
+/**
+ * One cycle of the game, as a phase machine:
+ *
+ *   intro → initial → vowel → final → blend → warning → boss → victory → release → warp → (next sector) intro
+ *
+ * Enemies keep coming during the letter phases, so building the word happens
+ * INSIDE the shooter, not in a pause between rounds.
+ */
+export type Phase = 'intro' | 'initial' | 'vowel' | 'final' | 'blend' | 'warning' | 'boss' | 'victory' | 'release' | 'warp' | 'gameover';
+
+export class Director {
+  phase: Phase = 'intro';
+  t = 0;
+  private waveT: number[] = [];
+  private rockT = 6;
+  private groupT = 0;
+  private needGroup = false;
+  private blendDone = false;
+  private lastWeapon: WeaponId | undefined;
+  private c1 = ''; private v = '';
+  word = '';
+
+  constructor(private g: Game) {}
+
+  get controlEnabled() { return this.phase !== 'gameover'; }
+  get enemiesMayFire() { return this.phase !== 'blend' && this.phase !== 'victory' && this.phase !== 'release' && this.phase !== 'warp'; }
+  /** Player cannot be hurt (story moments). */
+  get safe() { return this.phase === 'victory' || this.phase === 'release' || this.phase === 'warp' || this.phase === 'intro'; }
+  get letterPhase() { return this.phase === 'initial' || this.phase === 'vowel' || this.phase === 'final'; }
+
+  private go(p: Phase) {
+    this.phase = p;
+    this.t = 0;
+    const g = this.g;
+    switch (p) {
+      case 'intro':
+        g.hud.banner(`SECTOR ${g.sectorNumber}`, g.sector.name, 2.6);
+        this.waveT = g.sector.waves.map((w, i) => 3 + i * 2.5);
+        g.audio.intensity = 0;
+        break;
+      case 'initial':
+        this.c1 = g.planner.pickInitial();
+        this.offer([this.c1], 0, 1.0);
+        break;
+      case 'vowel':
+        this.offer(g.planner.vowelsFor(this.c1), 1, 1.4);
+        break;
+      case 'final':
+        this.offer(g.planner.finalsFor(this.c1, this.v), 2, 1.4);
+        break;
+      case 'blend':
+        g.trail.invite = -1;
+        this.blendDone = false;
+        this.word = g.trail.word;
+        g.planner.remember(this.word);
+        this.playBlend();
+        break;
+      case 'warning':
+        g.hud.warning(2.6);
+        g.audio.warning();
+        break;
+      case 'boss':
+        g.shots.clearEnemy();
+        g.boss.start(g.sector.boss.hp, g.sector.boss.tint, g.sector.boss.aggression);
+        g.hud.bossBar(true, g.boss.name);
+        g.audio.intensity = 1;
+        break;
+      case 'victory':
+        g.hud.bossBar(false);
+        g.hud.banner('SECTOR CLEAR', `+5000`, 2.6);
+        g.audio.intensity = 0.2;
+        break;
+      case 'release':
+        g.trail.release(0.4);
+        g.hud.setWeapon(null);
+        break;
+      case 'warp':
+        g.audio.warp();
+        break;
+    }
+  }
+
+  private offer(letters: string[], slot: number, delay: number) {
+    this.g.trail.invite = slot;
+    this.pending = { letters, slot };
+    this.groupT = delay;
+    this.needGroup = true;
+  }
+  private pending: { letters: string[]; slot: number } = { letters: [], slot: 0 };
+
+  start() { this.go('intro'); }
+
+  /** Called by Game when a bubble lands in its slot. */
+  letterAttached(slot: number) {
+    const g = this.g;
+    if (slot === 0 && this.phase === 'initial') { this.go('vowel'); }
+    else if (slot === 1 && this.phase === 'vowel') { this.v = g.trail.letters[1]; this.go('final'); }
+    else if (slot === 2 && this.phase === 'final') { this.go('blend'); }
+    g.hud.setWord(g.trail.letters, g.trail.invite);
+  }
+
+  /** Read the word aloud sound by sound, then once more quickly: c…a…t, cat. */
+  private playBlend() {
+    const g = this.g, letters = g.trail.letters;
+    let at = 0.35;
+    const schedule: [number, number][] = [];
+    for (let pass = 0; pass < 2; pass++) {
+      for (let i = 0; i < 3; i++) {
+        const dur = g.audio.phoneme(letters[i], at);
+        schedule.push([at, i]);
+        at += pass === 0 ? dur + 0.28 : dur * 0.55;
+      }
+      at += 0.35;
+    }
+    for (const [when, i] of schedule) setTimeout(() => { g.trail.pulse[i] = 1; }, when * 1000);
+    this.blendLen = at + 0.2;
+  }
+  private blendLen = 3;
+
+  missedGroup(slot: number) {
+    // no penalty: just offer the same choice again
+    if (this.letterPhase && this.g.trail.invite === slot) { this.groupT = 0.8; this.needGroup = true; }
+  }
+
+  bossDefeated() { this.go('victory'); }
+
+  gameOver() { this.go('gameover'); this.g.hud.gameOver(true); }
+
+  continueGame() {
+    const g = this.g;
+    g.hud.gameOver(false);
+    g.player.lives = 3;
+    g.player.reset();
+    g.resetCycle();
+    this.go('intro');
+  }
+
+  update(dt: number) {
+    const g = this.g;
+    this.t += dt;
+    if (this.letterPhase) {
+      this.spawnWaves(dt);
+      if (this.needGroup && (this.groupT -= dt) <= 0 && !g.field.active) {
+        this.needGroup = false;
+        g.field.spawnGroup(this.pending.letters, this.pending.slot);
+        g.hud.setWord(g.trail.letters, this.pending.slot);
+      }
+    }
+    switch (this.phase) {
+      case 'intro':
+        if (this.t > 2.8) this.go('initial');
+        break;
+      case 'blend':
+        if (!this.blendDone && this.t > this.blendLen) {
+          this.blendDone = true;
+          this.judge();
+        }
+        if (this.t > this.blendLen + 2.2) this.go('warning');
+        break;
+      case 'warning':
+        if (this.t > 2.8) this.go('boss');
+        break;
+      case 'victory':
+        if (this.t > 3.2) this.go('release');
+        break;
+      case 'release':
+        if (this.t > 2.4) this.go('warp');
+        break;
+      case 'warp': {
+        const T = 4.2;
+        const k = this.t / T;
+        g.backdrop.warp = k < 0.3 ? THREE.MathUtils.smootherstep(k / 0.3, 0, 1) : k > 0.75 ? THREE.MathUtils.smootherstep((1 - k) / 0.25, 0, 1) : 1;
+        g.stage.grade.uniforms.uWarp.value = g.backdrop.warp;
+        if (k > 0.3 && k < 0.75) g.backdrop.setSkyMix(THREE.MathUtils.smootherstep((k - 0.3) / 0.45, 0, 1));
+        if (!this.switched && k > 0.3) { this.switched = true; g.nextSector(); }
+        if (this.t > T) {
+          this.switched = false;
+          g.backdrop.warp = 0; g.stage.grade.uniforms.uWarp.value = 0;
+          g.finishSectorSwap();
+          g.resetCycle();
+          this.go('intro');
+        }
+        break;
+      }
+    }
+  }
+  private switched = false;
+
+  private judge() {
+    const g = this.g;
+    const word = this.word;
+    if (g.planner.isWord(word)) {
+      const id = pickWeaponFor(word, this.lastWeapon);
+      this.lastWeapon = id;
+      g.trail.setWeapon(id);
+      g.audio.wordValid();
+      g.hud.wordCallout(word, WEAPONS[id].label, WEAPONS[id].color);
+      g.hud.setWeapon(WEAPONS[id].label, WEAPONS[id].color);
+      for (const m of g.trail.muzzles()) if (m) {
+        g.rings.push({ x: m.x, y: m.y, t: 0, dur: 0.6, size: 6, color: WEAPONS[id].color });
+        g.particles.burst(m.x, m.y, WEAPONS[id].color, 26, 14, 0.3, 0.6);
+      }
+      g.flash(0.25, WEAPONS[id].color);
+      g.stage.addShake(0.3);
+      g.addScore(1000, g.player.x, g.player.y + 1.5);
+    } else {
+      g.audio.wordInvalid();
+      g.hud.wordCallout(word, '', 0x9aa4c0, true);
+      g.trail.fizzle();
+      g.hud.setWeapon(null);
+    }
+  }
+
+  private spawnWaves(dt: number) {
+    const g = this.g;
+    const ws = g.sector.waves;
+    for (let i = 0; i < ws.length; i++) {
+      this.waveT[i] -= dt;
+      if (this.waveT[i] <= 0) {
+        this.waveT[i] = ws[i].every / (1 + g.loop * 0.15);
+        // fewer enemies while a letter choice is on screen, so collecting stays calm
+        const n = g.field.active ? Math.max(1, Math.ceil(ws[i].count / 2)) : ws[i].count;
+        g.enemies.wave(ws[i].kind, n);
+      }
+    }
+    this.rockT -= dt;
+    if (this.rockT <= 0) { this.rockT = 9 + Math.random() * 5; g.enemies.wave('rock', 2); }
+  }
+}
+
+export { SECTORS };
