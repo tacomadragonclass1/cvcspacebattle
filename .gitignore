@@ -2,3 +2,4 @@ node_modules
 dist
 *.blend1
 art/voice/raw/
+art/voice/tossed/
