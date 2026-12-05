@@ -157,11 +157,11 @@ export const MATERIALS: Record<string, MatFactory> = {
     iridescenceIOR: 1.6, envMapIntensity: 2.2,
   }),
   chitin: () => new THREE.MeshPhysicalMaterial({
-    color: 0x2a1a3c, roughness: 0.3, metalness: 0.3, clearcoat: 1, clearcoatRoughness: 0.12,
+    color: 0x2a1a3c, roughness: 0.42, metalness: 0.3, clearcoat: 0.8, clearcoatRoughness: 0.32,
     iridescence: 0.85, iridescenceIOR: 1.45, envMapIntensity: 1.6,
   }),
   chitin_edge: () => new THREE.MeshPhysicalMaterial({
-    color: 0x5a3a78, roughness: 0.26, metalness: 0.45, clearcoat: 1, clearcoatRoughness: 0.1,
+    color: 0x5a3a78, roughness: 0.36, metalness: 0.45, clearcoat: 0.8, clearcoatRoughness: 0.28,
     iridescence: 0.6, iridescenceIOR: 1.5, envMapIntensity: 1.4,
   }),
   rock: () => new THREE.MeshStandardMaterial({
@@ -175,7 +175,7 @@ export const MATERIALS: Record<string, MatFactory> = {
   seam_cyan: () => new THREE.MeshBasicMaterial({ color: hdr(0x38dcff, 4.5), toneMapped: true }),
   engine_hot: () => new THREE.MeshBasicMaterial({ color: hdr(0xff8a2a, 7) }),
   core: () => plasma(0xff2fa8),
-  vent: () => new THREE.MeshBasicMaterial({ color: hdr(0xff8f2a, 5) }),
+  vent: () => new THREE.MeshBasicMaterial({ color: hdr(0xff8f2a, 2.6) }),
   crystal: () => new THREE.MeshBasicMaterial({ color: hdr(0xbfe8ff, 3.5) }),
 };
 

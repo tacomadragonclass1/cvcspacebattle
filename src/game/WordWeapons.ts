@@ -71,7 +71,7 @@ export class WordWeapons {
       if (d < R) t.hit(dmg * (1 - Math.max(0, d) / R * 0.5), t.x, t.y);
     }
     g.rings.push({ x, y, t: 0, dur: 0.5, size: R * 2.4, color: 0xff6fe0 });
-    g.particles.explosion(x, y, 0.7, 0xff5fd2, 0xffb0f0);
+    g.particles.explosion(x, y, 0.45, 0xff5fd2, 0xffb0f0);
     g.audio.pop();
     g.stage.addShake(0.15);
   }

@@ -76,8 +76,8 @@ export class Shots {
     if (s.kind === 'bubble') {
       const grow = Math.min(1, s.age! * 3);
       const r = (0.7 + grow * 0.6) * (1 + Math.sin(s.age! * 20) * 0.05);
-      sp.push(s.x, s.y, 0.3, r * 2.2, r * 2.2, 0, L.c.r * 1.5, L.c.g * 1.5, L.c.b * 1.5, 0.9, Shape.Orb);
-      sp.push(s.x, s.y, 0.3, r * 2.0, r * 2.0, s.age! * 3, L.c.r * 3, L.c.g * 3, L.c.b * 3, 1, Shape.Ring);
+      sp.push(s.x, s.y, 0.3, r * 1.9, r * 1.9, 0, L.c.r * 0.8, L.c.g * 0.8, L.c.b * 0.8, 0.8, Shape.Orb);
+      sp.push(s.x, s.y, 0.3, r * 2.0, r * 2.0, s.age! * 3, L.c.r * 2.2, L.c.g * 2.2, L.c.b * 2.2, 1, Shape.Ring);
       s.r = r * 0.9;
       return;
     }

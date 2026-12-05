@@ -29,6 +29,32 @@ async function boot() {
   const game = new Game(stage, audio, input, hud);
   (window as any).__game = game;
 
+  // Look-dev: ?lookdev=boss shows one model slowly turning under game lighting.
+  const look = new URLSearchParams(location.search).get('lookdev');
+  if (look) {
+    const { instance } = await import('./render/Models');
+    title.remove();
+    game.player.model.root.visible = false;
+    const m = instance(look as any);
+    const box = new (await import('three')).Box3().setFromObject(m.root);
+    const size = box.getSize(new (await import('three')).Vector3());
+    const k = 22 / Math.max(size.x, size.y * 1.6);
+    m.root.scale.setScalar(k);
+    stage.scene.add(m.root);
+    let ang = Number(new URLSearchParams(location.search).get('yaw') ?? 0.25);
+    const spin = new URLSearchParams(location.search).has('spin');
+    const loop = (now: number) => {
+      if (spin) ang = now / 3000;
+      m.root.rotation.set(0.25, ang, 0);
+      m.root.position.set(0, 0, 0);
+      game.backdrop.update(1 / 60);
+      game.render(1 / 60);
+      requestAnimationFrame(loop);
+    };
+    requestAnimationFrame(loop);
+    return;
+  }
+
   // Warm up: compile every shader before the player sees anything move.
   stage.renderer.compile(stage.scene, stage.camera);
 

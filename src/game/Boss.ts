@@ -5,7 +5,7 @@ import { Shape } from '../fx/Sprites';
 import { PLAY } from '../render/Stage';
 
 /**
- * Miniboss: the Nautilarch.
+ * Miniboss: The Maw.
  *
  * Its jaws guard a magenta core. Most attacks keep the jaws shut (the core
  * takes little damage); the radial "bloom" and the beam OPEN them — the risk
@@ -26,13 +26,13 @@ const DROPS = 8;
 
 /** Hit zones in model space (x, y), radius, damage multiplier. Index 0 is the core. */
 const ZONES: [number, number, number, number][] = [
-  [-1.8, -0.35, 0.95, 1],
-  [-3.2, -0.3, 1.2, 0.45],
-  [-0.4, 0.2, 1.9, 0.45],
-  [1.8, 0.35, 1.6, 0.45],
-  [4.3, 1.1, 1.0, 0.4],
-  [5.4, 2.9, 0.85, 0.4],
-  [5.0, 4.6, 0.6, 0.4],
+  [-2.4, 0.0, 0.95, 1],      // core, in the mouth
+  [-3.6, 1.2, 1.1, 0.45],    // upper jaw
+  [-3.5, -1.2, 1.0, 0.45],   // lower jaw
+  [-0.5, 0.4, 2.4, 0.45],    // shoulders
+  [1.6, 0.4, 2.2, 0.45],     // body
+  [3.2, 0.3, 1.2, 0.4],      // haunch
+  [0.6, 3.6, 1.1, 0.4],      // crown
 ];
 
 interface Debris { obj: THREE.Object3D; vx: number; vy: number; vz: number; spin: THREE.Vector3; t: number }
@@ -61,7 +61,7 @@ export class Boss {
   private beam = { warn: 0, fire: 0, y: 0 };
   private aggression = 1;
   private tint = new THREE.Color(0xff3fb4);
-  name = 'NAUTILARCH';
+  name = 'THE MAW';
   targetsCache: Target[] = [];
 
   constructor(private g: Game) {

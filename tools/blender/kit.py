@@ -270,3 +270,55 @@ def set_origin(ob, p):
     p = Vector(p)
     ob.data.transform(Matrix.Translation(-p))
     ob.location = ob.location + p
+
+
+def subsurf(ob, levels=2):
+    """Catmull-Clark smoothing: turns a coarse cage into an organic surface."""
+    m = ob.modifiers.new("subsurf", "SUBSURF")
+    m.levels = levels
+    m.render_levels = levels
+    return m
+
+
+def ellipsoid(name, cx, rx, ry, rz, material, parent=None, n=16, rings=10, zc=0.0, pinch=0.0, x_sharp=0.0):
+    """Ellipsoid along X. pinch narrows the +X end; x_sharp elongates both ends to points."""
+    st = []
+    for i in range(rings + 1):
+        t = -1 + 2 * i / rings
+        x = cx + t * rx
+        s = math.sqrt(max(0.0, 1 - t * t)) ** (1 + x_sharp) * (1 - pinch * max(0, t))
+        st.append([(x, -math.cos(2 * math.pi * k / n) * ry * s, zc + math.sin(2 * math.pi * k / n) * rz * s)
+                   for k in range(n)])
+    return loft(name, st, material, parent, cap=False, smooth_angle=70)
+
+
+def arc_ring(x, ry, rz, th, a0, a1, n=12, zc=0.0):
+    """Thick arc cross-section around the X axis. Degrees; 0 = toward camera (-Y), 90 = up."""
+    outer, inner = [], []
+    for i in range(n + 1):
+        a = math.radians(a0 + (a1 - a0) * i / n)
+        outer.append((x, -math.cos(a) * ry, zc + math.sin(a) * rz))
+        inner.append((x, -math.cos(a) * (ry - th), zc + math.sin(a) * (rz - th)))
+    return outer + inner[::-1]
+
+
+def curve_plate(name, spine, widths, thickness, material, parent=None, y=0.0, taper=0.15):
+    """A blade/claw drawn along a curved spine in the XZ plane, width per spine point
+    (offset to the spine's left), extruded along Y. Gives organic hooked shapes."""
+    left, right = [], []
+    for i, (x, z) in enumerate(spine):
+        a = spine[max(0, i - 1)]
+        b = spine[min(len(spine) - 1, i + 1)]
+        tx, tz = b[0] - a[0], b[1] - a[1]
+        L = math.hypot(tx, tz) or 1
+        nx, nz = -tz / L, tx / L
+        w = widths[i]
+        left.append((x + nx * w * 0.5, z + nz * w * 0.5))
+        right.append((x - nx * w * 0.5, z - nz * w * 0.5))
+    outline = left + right[::-1]
+    # drop duplicate consecutive points (zero-width tips)
+    clean = []
+    for p in outline:
+        if not clean or math.hypot(p[0] - clean[-1][0], p[1] - clean[-1][1]) > 1e-4:
+            clean.append(p)
+    return plate(name, clean, thickness, material, parent, "XZ", y, taper)
