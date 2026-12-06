@@ -4,6 +4,11 @@ A 2.5D side-scrolling space shooter where the power-ups are words.
 Fly through letter bubbles to spell a three-letter (CVC) word; a real word turns
 the letters into a weapon. The boss sheds sight words that give rewards.
 
+## Play it
+
+Live: https://tacomadragonclass1.github.io/cvcspacebattle/ — every push to `main` rebuilds it
+(`.github/workflows/deploy.yml`).
+
 ## Run it
 
     npm install
