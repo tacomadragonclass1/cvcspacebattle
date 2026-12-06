@@ -214,7 +214,7 @@ export const MATERIALS: Record<string, MatFactory> = {
   engine_hot: () => new THREE.MeshBasicMaterial({ color: hdr(0xff8a2a, 7) }),
   core: () => plasma(0xff2fa8),
   vent: () => new THREE.MeshBasicMaterial({ color: hdr(0xff8f2a, 2.6) }),
-  crystal: () => new THREE.MeshBasicMaterial({ color: hdr(0xbfe8ff, 3.5) }),
+  crystal: () => new THREE.MeshBasicMaterial({ color: hdr(0xbfe8ff, 2.0) }),
 };
 
 /** Base material name, ignoring Blender's ".001" suffixes. */

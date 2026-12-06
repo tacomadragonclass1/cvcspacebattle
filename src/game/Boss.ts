@@ -215,10 +215,10 @@ export class Boss {
       case 'bloom': {
         this.openTarget = 1;
         this.shotT -= dt;
-        if (this.attackT > 0.5 && this.shotT <= 0 && this.sub < 4 + this.phase) {
+        if (this.attackT > 0.5 && this.shotT <= 0 && this.sub < 3 + this.phase) {
           this.shotT = 0.6 / speedUp;
           socketWorld(this.model, 'core', tmp);
-          const n = 9 + this.phase * 2;
+          const n = 8 + this.phase * 2;
           const off = this.sub * 0.31;
           for (let i = 0; i < n; i++) {
             const a = off + (i / n) * Math.PI * 2;
@@ -229,7 +229,7 @@ export class Boss {
           g.audio.scatter();
           this.sub++;
         }
-        if (this.sub >= 4 + this.phase && this.shotT < -0.6) this.endAttack();
+        if (this.sub >= 3 + this.phase && this.shotT < -0.6) this.endAttack();
         break;
       }
       case 'volley': {

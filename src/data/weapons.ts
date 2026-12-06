@@ -10,11 +10,14 @@ export interface WeaponDef {
   damage: number;
 }
 
+// Tuned for "bullet almost-hell": roughly half the shots on screen of the
+// first version, each hitting harder, so damage per second barely changes.
+// interval is per letter (three letters fire in turn); bubble is per WORD.
 export const WEAPONS: Record<WeaponId, WeaponDef> = {
-  laser:     { id: 'laser',     label: 'LASER',           color: 0x4cf2ff, interval: 0.11, damage: 1.1 },
-  scatter:   { id: 'scatter',   label: 'SCATTER SHOT',    color: 0xffc24a, interval: 0.30, damage: 0.9 },
-  bubble:    { id: 'bubble',    label: 'BUBBLE BLAST',    color: 0xff5fd2, interval: 0.75, damage: 4.0 },
-  lightning: { id: 'lightning', label: 'CHAIN LIGHTNING', color: 0xa98bff, interval: 0.42, damage: 2.2 },
+  laser:     { id: 'laser',     label: 'LASER',           color: 0x4cf2ff, interval: 0.22, damage: 2.0 },
+  scatter:   { id: 'scatter',   label: 'SCATTER SHOT',    color: 0xffc24a, interval: 0.45, damage: 1.5 },
+  bubble:    { id: 'bubble',    label: 'BUBBLE BLAST',    color: 0xff5fd2, interval: 0.6,  damage: 7.0 },
+  lightning: { id: 'lightning', label: 'CHAIN LIGHTNING', color: 0xa98bff, interval: 0.6,  damage: 3.0 },
 };
 
 /** Optional fixed assignments, e.g. { sun: 'laser' }. Unlisted words roll randomly. */

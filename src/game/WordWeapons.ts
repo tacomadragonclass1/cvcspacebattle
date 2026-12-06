@@ -13,6 +13,8 @@ interface Bolt { pts: THREE.Vector2[]; t: number; color: THREE.Color }
 export class WordWeapons {
   private t = [0, 0.1, 0.2];
   private turn = 0;
+  /** Bubble Blast fires ONE bubble per interval for the whole word, letters taking turns. */
+  private bubbleT = 0;
   private bolts: Bolt[] = [];
 
   constructor(private g: Game) {}
@@ -27,33 +29,41 @@ export class WordWeapons {
     const dmg = def.damage * (over ? 1.5 : 1);
     const muzzles = trail.muzzles();
     const color = new THREE.Color(def.color);
+    if (def.id === 'bubble') {
+      this.bubbleT -= dt;
+      if (this.bubbleT > 0) return;
+      // next letter in turn that exists
+      for (let k = 0; k < 3; k++) {
+        const i = this.turn++ % 3, m = muzzles[i];
+        if (!m) continue;
+        this.bubbleT = interval;
+        trail.pulse[i] = Math.max(trail.pulse[i], 0.35);
+        g.shots.add({ team: 'player', kind: 'bubble', x: m.x + 0.9, y: m.y, vx: 15, vy: 0, r: 0.8, dmg, life: 2.2 });
+        g.audio.bubbleShot();
+        break;
+      }
+      return;
+    }
     for (let i = 0; i < 3; i++) {
       const m = muzzles[i];
       if (!m) continue;
       this.t[i] -= dt;
       if (this.t[i] > 0) continue;
-      // stagger the three letters so they fire in a rolling c-a-t rhythm
-      this.t[i] = interval * (def.id === 'laser' ? 1 : 1) + (def.id === 'laser' ? 0 : 0);
-      trail.pulse[i] = Math.max(trail.pulse[i], 0.35);
+      // the three letters keep their stagger, so they fire in a rolling c-a-t rhythm
+      this.t[i] = interval;
+      trail.pulse[i] = Math.max(trail.pulse[i], 0.25);
       const x = m.x + 0.9, y = m.y;
-      g.particles.emit(x, y, 0.6, 0, 0, 0.08, 0.9, color, 1.2, Shape.Flare);
+      g.particles.emit(x, y, 0.6, 0, 0, 0.06, 0.6, color, 0.7, Shape.Flare);
       switch (def.id) {
         case 'laser':
           g.shots.add({ team: 'player', kind: 'laser', x, y, vx: 55, vy: 0, r: 0.35, dmg, pierce: 2 });
           g.audio.laser();
           break;
         case 'scatter':
-          for (const a of [-0.28, -0.1, 0.1, 0.28]) {
+          for (const a of [-0.24, 0, 0.24]) {
             g.shots.add({ team: 'player', kind: 'scatter', x, y, vx: Math.cos(a) * 30, vy: Math.sin(a) * 30, r: 0.4, dmg });
           }
           g.audio.scatter();
-          break;
-        case 'bubble':
-          // one big bubble per volley, letters take turns
-          if (i !== this.turn % 3) { this.t[i] = interval / 3; continue; }
-          this.turn++;
-          g.shots.add({ team: 'player', kind: 'bubble', x, y, vx: 15, vy: 0, r: 0.8, dmg, life: 2.2 });
-          g.audio.bubbleShot();
           break;
         case 'lightning':
           this.lightning(x, y, dmg, color);
@@ -70,10 +80,10 @@ export class WordWeapons {
       const d = Math.hypot(t.x - x, t.y - y) - t.r;
       if (d < R) t.hit(dmg * (1 - Math.max(0, d) / R * 0.5), t.x, t.y);
     }
-    g.rings.push({ x, y, t: 0, dur: 0.5, size: R * 2.4, color: 0xff6fe0 });
-    g.particles.explosion(x, y, 0.45, 0xff5fd2, 0xffb0f0);
+    g.rings.push({ x, y, t: 0, dur: 0.45, size: R * 2.2, color: 0xff6fe0 });
+    g.particles.burst(x, y, 0xff8fe0, 10, 9, 0.22, 0.4);
     g.audio.pop();
-    g.stage.addShake(0.15);
+    g.stage.addShake(0.08);
   }
 
   private lightning(x: number, y: number, dmg: number, color: THREE.Color) {
@@ -95,7 +105,7 @@ export class WordWeapons {
       const to = new THREE.Vector2(best.x, best.y);
       this.bolts.push({ pts: this.jag(from, to), t: 0.16, color });
       best.hit(dmg * (jump === 0 ? 1 : 0.75), best.x, best.y);
-      g.particles.burst(best.x, best.y, color.getHex(), 8, 8, 0.25, 0.35);
+      g.particles.burst(best.x, best.y, color.getHex(), 4, 8, 0.22, 0.3);
       from = to;
     }
     g.audio.zap();
@@ -126,8 +136,8 @@ export class WordWeapons {
         const len = p.distanceTo(q) + 0.25;
         const rot = Math.atan2(q.y - p.y, q.x - p.x);
         const mx = (p.x + q.x) / 2, my = (p.y + q.y) / 2;
-        s.push(mx, my, 0.5, len, 0.55, rot, b.color.r * 2, b.color.g * 2, b.color.b * 2, a, Shape.Bolt);
-        s.push(mx, my, 0.55, len, 0.16, rot, 3, 3, 3.5, a, Shape.Bolt);
+        s.push(mx, my, 0.5, len, 0.45, rot, b.color.r * 1.3, b.color.g * 1.3, b.color.b * 1.3, a, Shape.Bolt);
+        s.push(mx, my, 0.55, len, 0.12, rot, 1.8, 1.8, 2.1, a, Shape.Bolt);
       }
     }
   }

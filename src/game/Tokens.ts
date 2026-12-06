@@ -89,8 +89,9 @@ export class Tokens {
       f.rotation.z = Math.sin(k.t * 0.9) * 0.25;
       k.plate.rotation.z = Math.sin(k.t * 1.1) * 0.08;
       const glow = 0.8 + Math.sin(k.t * 4) * 0.2;
-      s.push(k.x, k.y, -0.2, 3.6 * glow, 2.2 * glow, 0, 1.1, 0.7, 0.2, 0.6, Shape.Orb);
-      if (Math.random() < dt * 12) g.particles.emit(k.x + (Math.random() - 0.5) * 2.4, k.y + (Math.random() - 0.5) * 1.2, 0.3, -1, 0.5, 0.6, 0.14, 0xffd27a, 3, Shape.Orb);
+      // a gold RING around the word, not a glow over it (sprites draw on top of the plate)
+      s.push(k.x, k.y, -0.2, 3.4 * glow, 3.4 * glow, k.t * 0.6, 0.55, 0.36, 0.1, 0.55, Shape.Ring);
+      if (Math.random() < dt * 4) g.particles.emit(k.x + (Math.random() - 0.5) * 2.8, k.y + (Math.random() - 0.5) * 1.6, 0.3, -1, 0.5, 0.6, 0.12, 0xffd27a, 1.6, Shape.Orb);
       if (p.alive && k.t > 0.35 && d < p.grabR + 1.15) { this.collect(k); continue; }
       if (k.x < -PLAY.halfW - 3) this.remove(i);
     }
@@ -102,7 +103,7 @@ export class Tokens {
     this.collected++;
     g.audio.token();
     g.audio.word(k.word, 0.12);
-    g.particles.burst(k.x, k.y, 0xffd27a, 30, 12, 0.28, 0.6);
+    g.particles.burst(k.x, k.y, 0xffd27a, 16, 12, 0.26, 0.5);
     g.rings.push({ x: k.x, y: k.y, t: 0, dur: 0.55, size: 6, color: k.reward.color });
     g.applyReward(k.reward, k.word);
   }

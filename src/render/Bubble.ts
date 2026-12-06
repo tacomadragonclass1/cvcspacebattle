@@ -74,11 +74,11 @@ const frag = /* glsl */ `
     float lum = dot(col, vec3(0.299, 0.587, 0.114));
     vec3 dyed = mix(col, vec3(lum), 0.4) * uTint * 2.2;
     col = mix(col, dyed, uDye);
-    col += mix(vec3(0.8, 0.95, 1.0), uTint, 0.75) * rim * (1.3 + uEnergy * 2.5);
+    col += mix(vec3(0.8, 0.95, 1.0), uTint, 0.75) * rim * (1.3 + uEnergy * 0.9);
 
     // Charged with a weapon: energy bands crawl over the surface.
     float bands = pow(max(0.0, sin(vPosL.y * 9.0 - uTime * 6.0 + flow * 4.0)), 8.0);
-    col += uTint * bands * uEnergy * 1.6 * (0.4 + fres);
+    col += uTint * bands * uEnergy * 0.9 * (0.4 + fres);
 
     float alpha = fres * 0.7 + rim * 0.5 + spec1 * 0.45 + spec2 * 0.85 + 0.03 + uEnergy * bands * 0.2;
     col += vec3(1.0) * uFlash * (0.4 + rim);
@@ -179,7 +179,7 @@ export class BubbleVisual {
     u.uFlash.value = this.flash;
     const breathe = 1 + Math.sin(time * 2.3 + this.seed) * 0.025;
     this.group.children[1].scale.setScalar(this.radius * breathe * (1 + this.pop * 0.25));
-    this.glow.uniforms.uAmt.value = (0.55 + this.energy * 1.2 + this.flash) * (1 - this.pop);
+    this.glow.uniforms.uAmt.value = (0.55 + this.energy * 0.35 + this.flash * 0.6) * (1 - this.pop);
     this.letterMat.opacity = this.letterAlpha * (1 - this.pop);
     // Letters must stay upright: only a gentle sway, never a roll that could
     // turn b into d or n into u.
@@ -187,13 +187,13 @@ export class BubbleVisual {
     // Motes orbit inside the film.
     const p = this.group.position;
     const c = this.tint;
-    const k = (0.8 + this.energy * 2.5) * (1 - this.pop);
+    const k = (0.8 + this.energy * 0.6) * (1 - this.pop);
     if (k <= 0.01) return;
     for (const m of this.motes) {
-      m.a += m.s * dt * (1 + this.energy * 2);
+      m.a += m.s * dt * (1 + this.energy);
       const r = m.r * this.radius;
       const x = p.x + Math.cos(m.a) * r, y = p.y + Math.sin(m.a) * r * 0.9;
-      sprites.push(x, y, p.z + m.z * 0.3, 0.12, 0.12, 0, c.r * 3 * k, c.g * 3 * k, c.b * 3 * k, 0.8, Shape.Orb);
+      sprites.push(x, y, p.z + m.z * 0.3, 0.12, 0.12, 0, c.r * 2 * k, c.g * 2 * k, c.b * 2 * k, 0.7, Shape.Orb);
     }
   }
 

@@ -213,7 +213,7 @@ export class Game {
       const e = 1 - Math.pow(1 - k, 3);
       tc.setHex(r.color);
       const a = (1 - k) * (1 - k);
-      this.sprites.push(r.x, r.y, 0.6, r.size * e, r.size * e, 0, tc.r * 3, tc.g * 3, tc.b * 3, a, Shape.Ring);
+      this.sprites.push(r.x, r.y, 0.6, r.size * e, r.size * e, 0, tc.r * 1.8, tc.g * 1.8, tc.b * 1.8, a, Shape.Ring);
     }
   }
 
@@ -302,7 +302,7 @@ export class Game {
       r.visible = this.time - w.born > 1 || Math.floor(this.time * 10) % 2 === 0;
       w.fireT -= dt;
       if (w.fireT <= 0 && this.director.controlEnabled && this.input.fire && p.alive) {
-        w.fireT = 0.18;
+        w.fireT = 0.3;
         socketWorld(w.model, 'gun', tmp);
         this.shots.add({ team: 'player', kind: 'basic', x: tmp.x, y: tmp.y, vx: 40, vy: 0, r: 0.3, dmg: 1 });
       }

@@ -16,6 +16,15 @@ export const LOOK = PLAY.halfH * 2 * 0.2;
 /** Everything the ship can reach vertically: the screen plus the look range. */
 export const ARENA = { halfW: PLAY.halfW, halfH: PLAY.halfH + LOOK };
 
+/**
+ * Bloom (the glow) blurs a fixed number of PIXELS per step, so on a small,
+ * low-resolution screen the same glow covers far more of the picture: on a
+ * laptop it smeared into mud, while on a big 4K monitor it looked tight. So
+ * the bloom always works at this many pixels tall, whatever the screen, and
+ * looks the same everywhere.
+ */
+const BLOOM_HEIGHT = 1440;
+
 /** Camera distance from the play plane, and its (narrow) vertical field of view. */
 const CAM_Z = 46;
 const FOV = 24;
@@ -115,7 +124,7 @@ export class Stage {
     const rt = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: 4 });
     this.composer = new EffectComposer(this.renderer, rt);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.6, 0.5, 1.0);
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.45, 0.35, 1.0);
     this.composer.addPass(this.bloom);
     this.grade = new ShaderPass(gradeShader);
     this.composer.addPass(this.grade);
@@ -143,6 +152,8 @@ export class Stage {
     const w = window.innerWidth, h = window.innerHeight;
     this.renderer.setSize(w, h, false);
     this.composer.setSize(w, h);
+    // after the composer (which sizes every pass to the screen): bloom at a fixed height
+    this.bloom.setSize(Math.round(BLOOM_HEIGHT * w / h), BLOOM_HEIGHT);
     const aspect = w / h;
     this.camera.aspect = aspect;
     // Fit the PLAY rectangle (contain): on narrow screens widen the vertical FOV.

@@ -224,13 +224,13 @@ export class Player {
     // Basic weapon: automatic twin bolts from the nose.
     this.fireT -= dt;
     if (control && g.input.fire && this.fireT <= 0) {
-      const rate = this.overcharge > 0 ? 0.08 : 0.14;
+      const rate = this.overcharge > 0 ? 0.1 : 0.17;
       this.fireT = rate;
       socketWorld(this.model, 'gun', tmp);
       for (const dy of [-0.16, 0.16]) {
         g.shots.add({ team: 'player', kind: 'basic', x: tmp.x, y: tmp.y + dy, vx: 42, vy: 0, r: 0.3, dmg: this.overcharge > 0 ? 1.5 : 1 });
       }
-      g.particles.emit(tmp.x + 0.2, tmp.y, 0.5, 0, 0, 0.05, 0.6, 0x7fe8ff, 1.2, Shape.Flare);
+      g.particles.emit(tmp.x + 0.2, tmp.y, 0.5, 0, 0, 0.05, 0.5, 0x7fe8ff, 0.8, Shape.Flare);
       g.audio.shoot();
     }
     this.drawEngines(dt);

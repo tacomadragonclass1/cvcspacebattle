@@ -44,25 +44,25 @@ export class Particles {
       const a = Math.random() * Math.PI * 2;
       const s = speed * (0.35 + Math.random() * 0.9);
       this.emit(x, y, 0.5, Math.cos(a) * s, Math.sin(a) * s, life * (0.5 + Math.random() * 0.7),
-        size * (0.6 + Math.random() * 0.8), color, 3.2, Shape.Spark, { stretch: 0.09, drag: 2.6 });
+        size * (0.6 + Math.random() * 0.8), color, 2.0, Shape.Spark, { stretch: 0.09, drag: 2.6 });
     }
   }
 
   /** Big layered explosion: flash, fireball puffs, sparks, embers. */
   explosion(x: number, y: number, scale: number, color: number, hot = 0xffd08a) {
-    this.emit(x, y, 1, 0, 0, 0.22, 4.5 * scale, 0xffffff, 3.5, Shape.Orb, { grow: -6 * scale });
-    this.emit(x, y, 1, 0, 0, 0.5, 9 * scale, hot, 2.0, Shape.Flare, { grow: -10 * scale });
-    for (let i = 0; i < 14 * scale + 6; i++) {
+    this.emit(x, y, 1, 0, 0, 0.2, 4.0 * scale, 0xffffff, 2.2, Shape.Orb, { grow: -6 * scale });
+    this.emit(x, y, 1, 0, 0, 0.45, 8 * scale, hot, 1.3, Shape.Flare, { grow: -10 * scale });
+    for (let i = 0; i < 10 * scale + 4; i++) {
       const a = Math.random() * 6.283, s = (1 + Math.random() * 4) * scale;
       this.emit(x + Math.cos(a) * 0.3 * scale, y + Math.sin(a) * 0.3 * scale, 0.6,
         Math.cos(a) * s, Math.sin(a) * s, 0.5 + Math.random() * 0.5, (1.0 + Math.random() * 1.6) * scale,
-        i % 3 === 0 ? color : hot, 1.6, Shape.Orb, { grow: 1.5 * scale, drag: 3.2 });
+        i % 3 === 0 ? color : hot, 1.1, Shape.Orb, { grow: 1.5 * scale, drag: 3.2 });
     }
-    this.burst(x, y, hot, Math.floor(26 * scale + 8), 16 * scale, 0.4 * scale, 0.7);
+    this.burst(x, y, hot, Math.floor(16 * scale + 6), 16 * scale, 0.4 * scale, 0.7);
     for (let i = 0; i < 10 * scale; i++) {
       const a = Math.random() * 6.283, s = (2 + Math.random() * 6) * scale;
       this.emit(x, y, 0.4, Math.cos(a) * s, Math.sin(a) * s, 1.2 + Math.random(), 0.16 * scale + 0.08,
-        hot, 4.0, Shape.Orb, { drag: 0.9 });
+        hot, 2.4, Shape.Orb, { drag: 0.9 });
     }
   }
 

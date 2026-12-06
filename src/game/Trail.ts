@@ -83,10 +83,13 @@ export class Trail {
     this.energy = 0;
   }
 
-  /** Pop all letters immediately (invalid word). */
-  fizzle() {
+  /** Not a word: the ENDING greys out and falls away; the onset and vowel stay (unarmed). */
+  dropEnding() {
+    const s = this.slots[2];
+    if (!s) return;
     this.invalid = 1.2;
-    this.release(0.18);
+    this.leaving.push({ v: s, t: 0, vx: -0.6, vy: -2.4 });
+    this.slots[2] = null;
   }
 
   update(dt: number) {
@@ -147,7 +150,7 @@ export class Trail {
       inc.v.group.position.set(x, y, 0);
       inc.v.group.scale.setScalar(1 + Math.sin(t * Math.PI) * 0.15);
       inc.v.update(dt, g.time, g.sprites);
-      if (Math.random() < 0.8) g.particles.emit(x, y, 0.2, 0, 0, 0.3, 0.5, inc.v.tint, 2, Shape.Orb, { grow: -1 });
+      if (Math.random() < 0.5) g.particles.emit(x, y, 0.2, 0, 0, 0.3, 0.5, inc.v.tint, 1.2, Shape.Orb, { grow: -1 });
       if (t >= 1) {
         this.incoming.splice(i, 1);
         this.slots[inc.slot] = inc.v;

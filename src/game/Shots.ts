@@ -20,10 +20,10 @@ export interface Shot {
 
 /** Look of each shot kind: colour (linear), sprite length/width, shape. */
 const LOOK: Record<ShotKind, { c: THREE.Color; len: number; wid: number; shape: Shape; k: number }> = {
-  basic:   { c: new THREE.Color(0.35, 0.9, 1.0), len: 1.0, wid: 0.18, shape: Shape.Bolt, k: 1.6 },
-  laser:   { c: new THREE.Color(0.3, 0.95, 1.0), len: 3.0, wid: 0.22, shape: Shape.Bolt, k: 2.4 },
-  scatter: { c: new THREE.Color(1.0, 0.7, 0.2), len: 0.7, wid: 0.34, shape: Shape.Bolt, k: 1.5 },
-  bubble:  { c: new THREE.Color(1.0, 0.35, 0.85), len: 1.6, wid: 1.6, shape: Shape.Orb, k: 2.6 },
+  basic:   { c: new THREE.Color(0.35, 0.9, 1.0), len: 1.0, wid: 0.18, shape: Shape.Bolt, k: 1.2 },
+  laser:   { c: new THREE.Color(0.3, 0.95, 1.0), len: 3.0, wid: 0.22, shape: Shape.Bolt, k: 1.6 },
+  scatter: { c: new THREE.Color(1.0, 0.7, 0.2), len: 0.7, wid: 0.34, shape: Shape.Bolt, k: 1.2 },
+  bubble:  { c: new THREE.Color(1.0, 0.35, 0.85), len: 1.6, wid: 1.6, shape: Shape.Orb, k: 1.6 },
   orb:     { c: new THREE.Color(1.0, 0.2, 0.65), len: 0.75, wid: 0.75, shape: Shape.Orb, k: 3.0 },
   needle:  { c: new THREE.Color(1.0, 0.5, 0.15), len: 1.1, wid: 0.32, shape: Shape.Bolt, k: 3.2 },
 };
@@ -59,7 +59,7 @@ export class Shots {
       // rock stops every shot (a small spark where it hits)
       if (!dead && rocky && g.course.solid(s.x, s.y) > 0) {
         dead = true;
-        g.particles.burst(s.x, s.y, s.team === 'player' ? 0x9fe8ff : 0xff7ad0, 3, 5, 0.15, 0.25);
+        g.particles.burst(s.x, s.y, s.team === 'player' ? 0x9fe8ff : 0xff7ad0, 2, 5, 0.15, 0.25);
       }
       if (!dead) {
         if (s.team === 'player') {
@@ -92,8 +92,8 @@ export class Shots {
     if (s.kind === 'bubble') {
       const grow = Math.min(1, s.age! * 3);
       const r = (0.7 + grow * 0.6) * (1 + Math.sin(s.age! * 20) * 0.05);
-      sp.push(s.x, s.y, 0.3, r * 1.9, r * 1.9, 0, L.c.r * 0.8, L.c.g * 0.8, L.c.b * 0.8, 0.8, Shape.Orb);
-      sp.push(s.x, s.y, 0.3, r * 2.0, r * 2.0, s.age! * 3, L.c.r * 2.2, L.c.g * 2.2, L.c.b * 2.2, 1, Shape.Ring);
+      sp.push(s.x, s.y, 0.3, r * 1.7, r * 1.7, 0, L.c.r * 0.35, L.c.g * 0.35, L.c.b * 0.35, 0.7, Shape.Orb);
+      sp.push(s.x, s.y, 0.3, r * 2.0, r * 2.0, s.age! * 3, L.c.r * 1.3, L.c.g * 1.3, L.c.b * 1.3, 1, Shape.Ring);
       s.r = r * 0.9;
       return;
     }

@@ -1,4 +1,4 @@
-import { CVC_WORDS, VOWELS } from '../data/words';
+import { CVC_WORDS, NOT_DECOYS, VOWELS } from '../data/words';
 
 /**
  * Decides which letters to offer, so the child is almost always building a
@@ -6,17 +6,16 @@ import { CVC_WORDS, VOWELS } from '../data/words';
  *
  *   Phase A: one initial consonant, taken from a real word.
  *   Phase B: 2–3 vowels; EVERY offered vowel can still lead to a real word.
- *   Phase C: 3 final consonants; at least two make real words. At most one
- *            decoy makes a non-word (soft feedback, never a punishment).
+ *   Phase C: final consonants, and here the child must really CHOOSE: one or
+ *            two make real words, and ALWAYS one decoy makes a non-word. Pick
+ *            the decoy and the ending falls off (no weapon); a second chance
+ *            (one real, one decoy) comes in the open space before the boss.
  */
 const rand = <T>(a: readonly T[]) => a[Math.floor(Math.random() * a.length)];
 const shuffle = <T>(a: T[]) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
 export class WordPlanner {
   private recent: string[] = [];
-  /** Chance that phase C includes one decoy (a non-word ending). */
-  decoyChance = 0.35;
-
   isWord(w: string) { return CVC_WORDS.includes(w); }
 
   pickInitial(): string {
@@ -36,15 +35,19 @@ export class WordPlanner {
     return pick;
   }
 
-  finalsFor(c1: string, v: string): string[] {
-    const real = shuffle(CVC_WORDS.filter((w) => w[0] === c1 && w[1] === v).map((w) => w[2]));
-    const fresh = real.filter((c) => !this.recent.includes(c1 + v + c));
-    const ordered = [...new Set([...fresh, ...real])];
-    const out = ordered.slice(0, 3);
-    if (out.length >= 2 && Math.random() < this.decoyChance) {
-      const decoys = 'bdfgmnpt'.split('').filter((c) => !real.includes(c));
-      if (decoys.length) out[out.length - 1] = rand(decoys);
-    }
+  /** A consonant that spells a NON-word after c1+v (never a real or rude word). */
+  decoyFor(c1: string, v: string): string | null {
+    const ok = 'bdfgmnpt'.split('').filter((c) => !this.isWord(c1 + v + c) && !NOT_DECOYS.has(c1 + v + c));
+    return ok.length ? rand(ok) : null;
+  }
+
+  /** Real endings (up to `real`) plus exactly one decoy, shuffled. */
+  finalsFor(c1: string, v: string, real = 2): string[] {
+    const all = shuffle(CVC_WORDS.filter((w) => w[0] === c1 && w[1] === v).map((w) => w[2]));
+    const fresh = all.filter((c) => !this.recent.includes(c1 + v + c));
+    const out = [...new Set([...fresh, ...all])].slice(0, real);
+    const decoy = this.decoyFor(c1, v);
+    if (decoy) out.push(decoy);
     return shuffle(out);
   }
 

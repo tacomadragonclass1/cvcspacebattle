@@ -26,7 +26,7 @@ const STATS: Record<EnemyKind, { hp: number; r: number; score: number; scale: nu
   swarm: { hp: 2, r: 0.75, score: 60, scale: 0.85 },
   rock:  { hp: 4, r: 1.0, score: 40, scale: 1.0 },
   limpet: { hp: 6, r: 1.05, score: 200, scale: 1.0 },
-  lancer: { hp: 4, r: 0.9, score: 180, scale: 1.0 },
+  lancer: { hp: 4, r: 0.65, score: 180, scale: 0.7 },
   spore: { hp: 3, r: 1.0, score: 120, scale: 0.95 },
 };
 const MODEL: Record<Exclude<EnemyKind, 'rock'>, ModelName> = {
@@ -97,8 +97,12 @@ export class Enemies {
       const baseY = at(x0, want, 2);
       if (baseY === null) return;
       const amp = c.rocky ? 1.6 : 2.5 + Math.random() * 2;
+      // Spaced out so it reads as a FORMATION of separate ships, not one blob.
+      // Each ship's phase lags by exactly its distance behind the leader, so
+      // they all fly the same snaking path, one after another.
+      const GAP = 2.9, SPEED = 7.2, freq = 1.6;
       for (let i = 0; i < count; i++) {
-        this.spawn('swarm', x0 + i * 1.6, baseY, { baseY, amp, freq: 1.6, phase: -i * 0.45, delay: 0 });
+        this.spawn('swarm', x0 + i * GAP, baseY, { baseY, amp, freq, phase: -i * freq * GAP / SPEED, delay: 0 });
       }
     } else if (kind === 'drone') {
       const mid = (Math.random() * 2 - 1) * 4;
@@ -190,7 +194,7 @@ export class Enemies {
     e.t += dt;
     const prevY = e.y;
     if (e.kind === 'swarm') {
-      e.x -= 7.2 * dt;
+      e.x -= 7.2 * dt;   // (keep in step with GAP/SPEED in wave())
       e.y = e.baseY + Math.sin(e.t * e.freq + e.phase) * e.amp;
     } else if (e.kind === 'drone') {
       if (e.x > e.hoverX && e.t < 9) e.x += (e.hoverX - e.x) * (1 - Math.exp(-dt * 1.4)) - 0.5 * dt;

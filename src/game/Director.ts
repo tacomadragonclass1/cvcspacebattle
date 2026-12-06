@@ -6,7 +6,11 @@ import { SECTORS } from '../data/sectors';
 /**
  * One cycle of the game, as a phase machine:
  *
- *   intro → initial → vowel → final → blend → [run] → warning → boss → victory → release → warp → (next sector) intro
+ *   intro → initial → vowel → final → blend → [run] → [retry → blend] → warning → boss → victory → release → warp → (next sector) intro
+ *
+ * The final sound is a real choice: one ending is always a decoy. Pick it and
+ * the ending falls off — onset and vowel stay, but no weapon. "retry" is the
+ * second chance, in the open space before the boss: one real ending, one decoy.
  *
  * The letter phases fly through the sector's caves. "run" is the rest of the
  * cave after the word is built: same enemies, now with the word weapon.
@@ -14,7 +18,7 @@ import { SECTORS } from '../data/sectors';
  * Enemies keep coming during the letter phases, so building the word happens
  * INSIDE the shooter, not in a pause between rounds.
  */
-export type Phase = 'intro' | 'initial' | 'vowel' | 'final' | 'blend' | 'run' | 'warning' | 'boss' | 'victory' | 'release' | 'warp' | 'gameover';
+export type Phase = 'intro' | 'initial' | 'vowel' | 'final' | 'blend' | 'run' | 'retry' | 'warning' | 'boss' | 'victory' | 'release' | 'warp' | 'gameover';
 
 export class Director {
   phase: Phase = 'intro';
@@ -26,6 +30,8 @@ export class Director {
   private blendDone = false;
   private lastWeapon: WeaponId | undefined;
   private c1 = ''; private v = '';
+  /** The second chance at the ending has been offered this cycle. */
+  private retried = false;
   word = '';
 
   constructor(private g: Game) {}
@@ -47,6 +53,7 @@ export class Director {
         g.audio.intensity = 0;
         break;
       case 'initial':
+        this.retried = false;
         g.course.enterCave();
         this.c1 = g.planner.pickInitial();
         this.offer([this.c1], 0, 1.0);
@@ -57,12 +64,18 @@ export class Director {
       case 'final':
         this.offer(g.planner.finalsFor(this.c1, this.v), 2, 1.4);
         break;
+      case 'retry':
+        this.retried = true;
+        g.hud.banner('ONE MORE TRY', 'Pick the ending that makes a real word', 2.6);
+        this.offer(g.planner.finalsFor(this.c1, this.v, 1), 2, 1.6);
+        g.hud.setWord(g.trail.letters, 2);
+        break;
       case 'blend':
         g.trail.invite = -1;
         this.blendDone = false;
         this.word = g.trail.word;
-        g.planner.remember(this.word);
-        g.course.requestExit();
+        if (g.planner.isWord(this.word)) g.planner.remember(this.word);
+        if (!this.retried) g.course.requestExit();
         this.playBlend();
         break;
       case 'warning':
@@ -105,7 +118,7 @@ export class Director {
     const g = this.g;
     if (slot === 0 && this.phase === 'initial') { this.go('vowel'); }
     else if (slot === 1 && this.phase === 'vowel') { this.v = g.trail.letters[1]; this.go('final'); }
-    else if (slot === 2 && this.phase === 'final') { this.go('blend'); }
+    else if (slot === 2 && (this.phase === 'final' || this.phase === 'retry')) { this.go('blend'); }
     g.hud.setWord(g.trail.letters, g.trail.invite);
   }
 
@@ -136,7 +149,7 @@ export class Director {
 
   missedGroup(slot: number) {
     // no penalty: just offer the same choice again
-    if (this.letterPhase && this.g.trail.invite === slot) { this.groupT = 0.8; this.needGroup = true; }
+    if ((this.letterPhase || this.phase === 'retry') && this.g.trail.invite === slot) { this.groupT = 0.8; this.needGroup = true; }
   }
 
   bossDefeated() { this.go('victory'); }
@@ -158,8 +171,8 @@ export class Director {
     const g = this.g;
     this.t += dt;
     if (this.phase === 'run') this.spawnWaves(dt);
-    if (this.letterPhase) {
-      this.spawnWaves(dt);
+    if (this.letterPhase || this.phase === 'retry') {
+      if (this.letterPhase) this.spawnWaves(dt);   // the retry happens in calm, open space
       if (this.needGroup && (this.groupT -= dt) <= 0 && !g.field.active && !g.course.quiet) {
         if (g.field.spawnGroup(this.pending.letters, this.pending.slot)) {
           this.needGroup = false;
@@ -177,10 +190,10 @@ export class Director {
           this.judge();
         }
         // the boss only comes once we're out of the caves
-        if (this.t > this.blendLen + 2.2) this.go(g.course.clear ? 'warning' : 'run');
+        if (this.t > this.blendLen + 2.2) this.go(g.course.clear ? this.afterCaves() : 'run');
         break;
       case 'run':
-        if (g.course.clear) this.go('warning');
+        if (g.course.clear) this.go(this.afterCaves());
         break;
       case 'warning':
         if (this.t > 2.8) this.go('boss');
@@ -211,6 +224,11 @@ export class Director {
   }
   private switched = false;
 
+  /** Out of the caves: a second chance at the ending if the word didn't arm, else the boss. */
+  private afterCaves(): Phase {
+    return !this.g.trail.weapon && !this.retried && this.g.player.lives > 0 ? 'retry' : 'warning';
+  }
+
   private judge() {
     const g = this.g;
     const word = this.word;
@@ -230,8 +248,10 @@ export class Director {
       g.addScore(1000, g.player.x, g.player.y + 1.5);
     } else {
       g.audio.wordInvalid();
-      g.hud.wordCallout(word, '', 0x9aa4c0, true);
-      g.trail.fizzle();
+      g.hud.wordCallout(word, 'NOT A WORD', 0x9aa4c0, true);
+      g.trail.dropEnding();
+      g.trail.invite = -1;
+      g.hud.setWord(g.trail.letters, -1);
       g.hud.setWeapon(null);
     }
   }

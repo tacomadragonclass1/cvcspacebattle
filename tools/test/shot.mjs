@@ -7,7 +7,7 @@ import { homedir } from 'node:os';
 const [url, out, waitS = '6', js = ''] = process.argv.slice(2);
 const chrome = `${homedir()}/.cache/ms-playwright/chromium-1243/chrome-linux64/chrome`;
 const port = 9300 + Math.floor(Math.random() * 500);
-const proc = spawn(chrome, ['--headless=new', `--remote-debugging-port=${port}`, '--window-size=1600,900',
+const proc = spawn(chrome, ['--headless=new', `--remote-debugging-port=${port}`, `--window-size=${process.env.WIN || '1600,900'}`,
   '--enable-gpu', '--ignore-gpu-blocklist', '--use-angle=vulkan', '--enable-features=Vulkan',
   '--autoplay-policy=no-user-gesture-required', `--user-data-dir=/tmp/claude-1000/cvcshot-${port}`, 'about:blank'],
   { stdio: 'ignore' });
