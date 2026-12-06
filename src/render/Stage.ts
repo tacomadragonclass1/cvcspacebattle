@@ -13,8 +13,13 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 export const PLAY = { halfW: 16, halfH: 9 };
 /** How far the ship can push the camera up or down: 20% of the screen height. */
 export const LOOK = PLAY.halfH * 2 * 0.2;
-/** Everything the ship can reach vertically: the screen plus the look range. */
+/** During a boss fight the arena opens up: the ship can drag the camera this far up or down. */
+export const BOSS_LOOK = 8;
+/** The current look range (eases between LOOK and BOSS_LOOK). */
+export const VIEW = { look: LOOK };
+/** Everything the ship can reach vertically: the screen plus the look range. Changes with VIEW. */
 export const ARENA = { halfW: PLAY.halfW, halfH: PLAY.halfH + LOOK };
+export function setLook(look: number) { VIEW.look = look; ARENA.halfH = PLAY.halfH + look; }
 
 /**
  * Bloom (the glow) blurs a fixed number of PIXELS per step, so on a small,

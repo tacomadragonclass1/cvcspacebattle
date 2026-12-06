@@ -9,12 +9,13 @@
 //   carves  ...except where these tunnels (tapered capsules) cut through them
 //   blobs   extra rock anywhere: pillars, stalactites, islands
 //   rail    the line the camera follows (so a piece can take the camera UP)
-//   pace    a stretch where the camera waits for the player instead of
-//           scrolling: it follows the ship both ways between camera x
-//           `from`..`to`, and only moves on once the ship passes `release`
-//           (which only the correct branch reaches). This is what makes a
-//           dead end something you have to BACK OUT of. `route` is the way
-//           through; chevrons light it up if the player hesitates.
+//   pace    a fork with a dead end. On the right path the camera scrolls on
+//           as normal; once the ship enters the `trap` box (the dead-end
+//           branch) it STOPS and follows the ship both ways (camera x
+//           `from`..`to`) so you can back out. Back at the mouth of the right
+//           path, it scrolls on again. Over once the ship passes `release`.
+//           `route` is the way through: chevrons light it up if the player
+//           lingers in the trap.
 //   limpets wall turrets: [x, y, dirX, dirY] = start inside the tunnel, walk
 //           along dir until rock — the turret clings there, facing back out
 //   hidden  turrets down in floor pits / up in ceiling pockets: straight shots
@@ -37,7 +38,9 @@ export interface PieceDef {
   carves: Seg[];
   blobs?: Seg[];
   rail: [number, number][];
-  pace?: { from: number; to: number; release: number };
+  /** trap: the dead-end branch (a box). While the ship is in it the camera stops and
+   *  follows the ship both ways; anywhere else in the stretch it scrolls on as usual. */
+  pace?: { from: number; to: number; release: number; trap: Box };
   /** The way through a pace stretch. If the player hesitates, chevrons light it up. */
   route?: [number, number][];
   limpets?: [number, number, number, number][];
@@ -125,7 +128,7 @@ export const PIECES: Record<string, PieceDef> = {
       ...tunnel([[10, 0, R], [18, -7, 4.3], [36, -7, 4.3]]),                                      // dead end
     ],
     rail: [[0, 0], [62, 0]],
-    pace: { from: 17, to: 32, release: 43 },
+    pace: { from: 17, to: 32, release: 43, trap: [12.5, -14, 40, -2.6] },
     route: [[10, 1.5], [18, 7], [30, 7], [42, 7], [50, 2.5]],
     gems: [[28, -7], [31, -7], [34, -7]],
     limpets: [[33, -7, 1, 0], [25, -7, 0, 1], [30, 7, 0, 1]],

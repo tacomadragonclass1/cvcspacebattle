@@ -13,13 +13,15 @@ import type { EnemyKind } from './Enemies';
  * do little while it's shut and a lot while it's open. The attacks that open
  * it are the dangerous ones, so the reward for hitting hard is standing in front.
  */
-export type Attack = 'bloom' | 'volley' | 'beam' | 'minions' | 'rain' | 'sweep' | 'lunge';
+export type Attack = 'bloom' | 'volley' | 'beam' | 'minions' | 'rain' | 'sweep' | 'lunge' | 'grab' | 'sting';
 
 export interface Zone {
   /** Fixed point in model space (x, y)... */
   at?: [number, number];
-  /** ...or follow a socket that moves (a head on a neck, a tail blade). */
+  /** ...or follow a socket that moves (a head on a neck, a tail blade)... */
   socket?: string;
+  /** ...or a point `off` in a moving node's own space (a claw tip). */
+  node?: string; off?: [number, number];
   r: number;
   /** Damage multiplier for hits here. Zone 0 (the core) uses the open/shut rule instead. */
   mul: number;
@@ -67,11 +69,13 @@ export const BOSSES: Record<string, BossDef> = {
       { at: [1.6, 0.4], r: 2.2, mul: 0.45 },    // body
       { at: [3.2, 0.3], r: 1.2, mul: 0.4 },     // haunch
       { at: [0.6, 3.6], r: 1.1, mul: 0.4 },     // crown
+      { node: 'claw_L', off: [-2.0, -1.2], r: 0.8, mul: 0.35 },   // claw tips: they hurt
+      { node: 'claw_R', off: [-2.0, -1.2], r: 0.8, mul: 0.35 },
     ],
     schedule: [
-      ['volley', 'bloom', 'volley', 'bloom'],
-      ['bloom', 'minions', 'volley', 'beam'],
-      ['beam', 'bloom', 'minions', 'volley', 'bloom'],
+      ['volley', 'grab', 'bloom', 'volley'],
+      ['grab', 'bloom', 'minions', 'volley', 'beam'],
+      ['beam', 'grab', 'bloom', 'minions', 'grab', 'volley'],
     ],
     plates: ['plate_0', 'plate_1', 'plate_2', 'plate_3', 'plate_4', 'plate_5'],
     fling: /^(crest_|plate_|claw_|jaw_|venthood_)/,
@@ -85,9 +89,12 @@ export const BOSSES: Record<string, BossDef> = {
       if (ring) ring.rotation.z += dt * (0.6 + b.open * 2.5 + (b.state === 'dying' ? 6 : 0));
       const tail = m.node('tail');
       if (tail) tail.rotation.z = Math.sin(b.t * 0.8) * 0.09;
+      // claws: an idle sway, plus the grab (b.claw: negative = raised forward, positive = snapped shut below)
       const cl = m.node('claw_L'), cr = m.node('claw_R');
-      if (cl) cl.rotation.z = Math.sin(b.t * 1.3) * 0.2;
-      if (cr) cr.rotation.z = Math.sin(b.t * 1.3 + 1.4) * 0.2;
+      cl?.scale.setScalar(1.45); cr?.scale.setScalar(1.45);
+      const idle = 1 - Math.min(1, Math.abs(b.claw) * 2);
+      if (cl) cl.rotation.z = Math.sin(b.t * 1.3) * 0.2 * idle + b.claw;
+      if (cr) cr.rotation.z = Math.sin(b.t * 1.3 + 1.4) * 0.2 * idle + b.claw * 0.9;
     },
   },
 
@@ -146,9 +153,9 @@ export const BOSSES: Record<string, BossDef> = {
       { socket: 'zblade', r: 1.1, mul: 0.25 },  // tail blade (it hurts to touch!)
     ],
     schedule: [
-      ['lunge', 'bloom', 'lunge', 'sweep'],
-      ['sweep', 'minions', 'lunge', 'bloom'],
-      ['lunge', 'sweep', 'bloom', 'minions', 'sweep'],
+      ['lunge', 'sting', 'sweep', 'bloom'],
+      ['sweep', 'minions', 'sting', 'lunge', 'bloom'],
+      ['sting', 'lunge', 'sweep', 'bloom', 'minions', 'sweep'],
     ],
     plates: ['plate_0', 'plate_1', 'plate_2', 'plate_3', 'plate_4', 'plate_5'],
     fling: /^(plate_|crest_|shell_|leg_)/,

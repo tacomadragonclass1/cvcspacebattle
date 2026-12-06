@@ -23,23 +23,34 @@ const rewardById = new Map(REWARDS.map((r) => [r.id, r]));
 
 export class Tokens {
   list: Token[] = [];
-  private deck: { word: string; reward: RewardDef }[] = [];
+  private deck: string[] = [];
   collected = 0;
 
   constructor(private g: Game) {}
 
   private draw() {
-    if (!this.deck.length) {
-      this.deck = SIGHT_WORDS.flatMap((s) => {
-        const r = rewardById.get(s.reward);
-        if (!r) { console.warn(`sight word "${s.word}" names unknown reward "${s.reward}"`); return []; }
-        return [{ word: s.word, reward: r }];
-      }).sort(() => Math.random() - 0.5);
-    }
-    // extra lives are rare: re-draw once if one comes up and the player is full
-    let d = this.deck.pop()!;
-    if (d.reward.kind === 'life' && this.g.player.lives >= 4 && this.deck.length) d = this.deck.pop()!;
-    return d;
+    if (!this.deck.length) this.deck = SIGHT_WORDS.map((s) => s.word).sort(() => Math.random() - 0.5);
+    return { word: this.deck.pop()!, reward: this.rewardForNow() };
+  }
+
+  /**
+   * What the ship needs right now. The word is just the word; the reward is
+   * chosen when it breaks loose: repair if the hull is hurt, a shield if it's
+   * down, now and then a wingman, rarely an extra life when lives are low.
+   */
+  private rewardForNow(): RewardDef {
+    const p = this.g.player, g = this.g;
+    const hurt = 1 - p.health / p.maxHealth;            // 0 full .. 1 nearly dead
+    const w: [string, number][] = [
+      ['heal', hurt > 0 ? 0.5 + hurt * 3 : 0],
+      ['shield', p.barrier < 3 ? (p.barrier === 0 ? 1.6 : 0.8) : 0],
+      ['wingman', g.wingmen.length < 2 ? 0.6 : 0.25],
+      ['life', p.lives <= 1 ? 0.5 : 0],
+    ];
+    const total = w.reduce((a, [, v]) => a + v, 0);
+    let r = Math.random() * total;
+    for (const [id, v] of w) { if ((r -= v) < 0) return rewardById.get(id)!; }
+    return rewardById.get('shield')!;
   }
 
   spawn(x: number, y: number, vx: number, vy: number) {

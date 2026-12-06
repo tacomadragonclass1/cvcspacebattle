@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { Game, Target } from './Game';
 import { instance, ModelInstance, socketWorld } from '../render/Models';
 import { Shape } from '../fx/Sprites';
-import { PLAY } from '../render/Stage';
+import { ARENA, LOOK, PLAY } from '../render/Stage';
 import { BOSSES, BossDef, Attack } from './bossDefs';
 
 /**
@@ -14,10 +14,10 @@ import { BOSSES, BossDef, Attack } from './bossDefs';
  * Most attacks keep it shut; the dangerous ones open it — standing in front is
  * the price of hitting the weak point hard.
  *
- * Every 1/8 of its health it sheds something: an armour plate blows off and a
- * sight word breaks loose with it.
+ * Every 1/4 of its health it sheds something: two armour plates blow off and a
+ * sight word breaks loose with them (plus one more when it dies).
  */
-const DROPS = 8;
+const DROPS = 4;
 
 interface Debris { obj: THREE.Object3D; vx: number; vy: number; vz: number; spin: THREE.Vector3; t: number }
 
@@ -42,6 +42,11 @@ export class Boss {
   /** Brood: per-head lunge (0..1) and aim angle; tail sweep (-0.4 rear back … 1 slammed down). */
   lunge = [0, 0, 0]; lungeAim = [0, 0, 0]; sweep = 0;
   private sweepTarget = 0; private lungeHead = 0;
+  /** Maw grab: claw swing (radians, posed in bossDefs) and the body's surge toward the ship. */
+  claw = 0; private clawTarget = 0;
+  private surge = 0; private surgeTarget = 0;
+  /** Later sectors' guardians are bigger: 1 in sector 1, growing each sector after. */
+  private grow = 1;
   def: BossDef = BOSSES.maw;
   private flash = 0;
   private dropsDone = 0;
@@ -63,7 +68,7 @@ export class Boss {
   get active() { return this.state === 'enter' || this.state === 'fight' || this.state === 'dying'; }
   get phase() { const f = this.hp / this.maxHp; return f > 0.66 ? 0 : f > 0.33 ? 1 : 2; }
 
-  private get S() { return this.def.scale; }
+  private get S() { return this.def.scale * this.grow; }
 
   /** Rebuild a fresh boss (models are re-instanced so broken parts come back). */
   start(kind: string, hp: number, tint: number, aggression: number) {
@@ -74,8 +79,12 @@ export class Boss {
     g.stage.scene.add(this.model.root);
     this.model.root.scale.setScalar(this.S);
     this.plates = this.def.plates.map((n) => this.model.node(n) ?? null);
-    this.fightX = this.def.fightX;
+    this.grow = 1 + Math.min(0.4, (g.sectorNumber - 1) * 0.15);
+    this.model.root.scale.setScalar(this.S);
+    // a bigger body sits further right, so its front stays where the fight is
+    this.fightX = this.def.fightX + (this.grow - 1) * 4.5;
     this.lunge = [0, 0, 0]; this.sweep = 0; this.sweepTarget = 0;
+    this.claw = this.clawTarget = this.surge = this.surgeTarget = 0;
     this.tint.setHex(tint);
     this.hp = this.maxHp = hp * (1 + g.loop * 0.3);
     this.aggression = aggression * (1 + g.loop * 0.15);
@@ -99,10 +108,19 @@ export class Boss {
       const m = core ? (0.35 + this.open * 2.2) : z.mul;
       let x: number, y: number;
       if (z.socket) { socketWorld(this.model, z.socket, tmp); x = tmp.x; y = tmp.y; }
+      else if (z.node) { this.nodePoint(z.node, z.off!, tmp); x = tmp.x; y = tmp.y; }
       else { x = this.x + z.at![0] * S; y = this.y + z.at![1] * S; }
       out.push({ x, y, r: z.r * S, group: this, hit: (dmg, hx, hy) => this.damage(dmg * m, hx, hy, core) });
     });
     return out;
+  }
+
+  /** World position of a point given in a node's own space (e.g. a claw tip). */
+  private nodePoint(name: string, off: [number, number], out: THREE.Vector3) {
+    const n = this.model.node(name);
+    if (!n) return out.set(this.x, this.y, 0);
+    n.updateWorldMatrix(true, false);
+    return n.localToWorld(out.set(off[0], off[1], 0));
   }
 
   private damage(d: number, hx: number, hy: number, core: boolean) {
@@ -114,7 +132,7 @@ export class Boss {
     if (core) g.particles.emit(hx, hy, 1, 0, 0, 0.15, 2.2, 0xffffff, 2, Shape.Flare);
     g.audio.bossHit();
     g.addScore(Math.round(d * 10), hx, hy, true);
-    // shed a sight word every 1/8 of health
+    // shed a sight word every 1/4 of health (two armour plates blow off each time)
     while (this.dropsDone < DROPS - 1 && this.hp <= this.maxHp * (1 - (this.dropsDone + 1) / DROPS)) {
       this.shed(this.dropsDone);
       this.dropsDone++;
@@ -124,13 +142,14 @@ export class Boss {
 
   private shed(i: number) {
     const g = this.g;
-    const plate = this.plates[i % 6];
     let px = this.x, py = this.y + 1;
-    if (plate && plate.parent) {
+    for (const k of [(i * 2) % 6, (i * 2 + 1) % 6]) {
+      const plate = this.plates[k];
+      if (!plate || !plate.parent) continue;
       plate.getWorldPosition(tmp);
       px = tmp.x; py = tmp.y;
       this.fling(plate, -3 - Math.random() * 4, (Math.random() - 0.3) * 6);
-      this.plates[i % 6] = null;
+      this.plates[k] = null;
       g.particles.explosion(px, py, 0.8, this.tint.getHex(), 0xffb060);
       g.audio.explode(false);
       g.stage.addShake(0.35);
@@ -153,6 +172,7 @@ export class Boss {
     this.attack = null;
     this.openTarget = 1;
     this.sweepTarget = 0;
+    this.surgeTarget = 0; this.clawTarget = 0;
     g.shots.clearEnemy();
     g.slowmo(0.35, 1.1);
     g.audio.explode(true);
@@ -183,14 +203,20 @@ export class Boss {
   private fight(dt: number) {
     const g = this.g, p = g.player;
     // movement: slow bob, track the player loosely (strongly while aiming the beam)
-    const [lo, hi] = this.def.yRange;
+    // In the opened-up boss arena the range stretches with it, and the guardian
+    // drifts after the ship, so moving up and down drags the whole fight along.
+    const extra = ARENA.halfH - (PLAY.halfH + LOOK);
+    const lo = this.def.yRange[0] - extra, hi = this.def.yRange[1] + extra;
     const mid = (lo + hi) / 2, amp = (hi - lo) / 2;
+    let trackY = (mid + Math.sin(this.t * 0.45) * amp * 0.6) * 0.5 + (p.alive ? p.y : mid) * 0.5;
+    let follow = 0.8;
     // the beam aims by moving the whole body so the mouth lines up with the ship
-    let trackY = mid + Math.sin(this.t * 0.45) * amp * 0.8;
-    if (this.beam.warn > 0.6) { socketWorld(this.model, 'mouth', tmp); trackY = this.y + (p.y - tmp.y); }
-    const follow = this.beam.warn > 0.6 ? 3 : 0.8;
+    if (this.beam.warn > 0.6) { socketWorld(this.model, 'mouth', tmp); trackY = this.y + (p.y - tmp.y); follow = 3; }
+    // the grab lines the claw tips up with the ship
+    if (this.attack === 'grab' && this.attackT * this.aggression < 1.1) { this.nodePoint('claw_L', [-2.0, -1.2], tmp); trackY = this.y + (p.y - tmp.y); follow = 2.5; }
     this.y += (THREE.MathUtils.clamp(trackY, lo, hi) - this.y) * (1 - Math.exp(-dt * follow));
-    this.x = this.fightX + Math.sin(this.t * 0.31) * 0.8;
+    this.surge += (this.surgeTarget - this.surge) * (1 - Math.exp(-dt * (this.surgeTarget < this.surge ? 7 : 2.5)));
+    this.x = this.fightX + Math.sin(this.t * 0.31) * 0.8 + this.surge;
 
     // contact damage
     // body contact: one hit, and a shove away from the boss (no repeated draining)
@@ -325,6 +351,44 @@ export class Boss {
         }
         break;
       }
+      case 'grab': {
+        // THE MAW's pincers: rear back with claws raised (the tell), lunge at the
+        // ship and snap them shut, then haul back
+        this.openTarget = 0.5;
+        const T = this.attackT * speedUp;
+        if (T < 1.1) {
+          this.surgeTarget = 1.8; this.clawTarget = -1.0;
+          if (this.sub === 0) { this.sub = 1; g.audio.charge(1.1); }
+        } else if (T < 1.75) {
+          this.surgeTarget = -9 * this.grow;
+          this.clawTarget = T < 1.4 ? -1.1 : 0.55;
+          if (this.sub === 1 && T >= 1.4) { this.sub = 2; g.audio.scatter(); g.stage.addShake(0.35); }
+        } else if (T < 3.0) { this.surgeTarget = 0; this.clawTarget = 0; }
+        else this.endAttack();
+        break;
+      }
+      case 'sting': {
+        // THE BROOD MOTHER's tail: rear back, whip over her back and spit a fan from the blade
+        this.openTarget = 0.2;
+        const T = this.attackT * speedUp;
+        if (T < 0.9) { this.sweepTarget = -0.5; if (this.sub === 0) { this.sub = 1; g.audio.charge(0.9); } }
+        else if (T < 1.6) {
+          this.sweepTarget = 0.55;
+          if (this.sub === 1 && T > 1.15) {
+            this.sub = 2;
+            socketWorld(this.model, 'blade', tmp);
+            const a0 = Math.atan2(p.y - tmp.y, p.x - tmp.x);
+            for (let i = -2; i <= 2; i++) {
+              const a = a0 + i * 0.16;
+              g.shots.add({ team: 'enemy', kind: 'needle', x: tmp.x, y: tmp.y, vx: Math.cos(a) * 11, vy: Math.sin(a) * 11, r: 0.28, dmg: 1, life: 5 });
+            }
+            g.particles.emit(tmp.x, tmp.y, 1, 0, 0, 0.25, 2.6, this.tint, 2.2, Shape.Flare);
+            g.audio.scatter();
+          }
+        } else if (T < 2.4) this.sweepTarget = 0;
+        else this.endAttack();
+        break;
+      }
       case 'sweep': {
         // rear the tail back (the tell), slam it over and down across the screen, haul it back
         this.openTarget = 0.2;
@@ -341,6 +405,7 @@ export class Boss {
 
   private endAttack() {
     this.attack = null;
+    this.surgeTarget = 0; this.clawTarget = 0;
     this.rest = (1.6 - this.phase * 0.3) / this.aggression;
   }
 
@@ -371,7 +436,7 @@ export class Boss {
         const dx = tmp2.x - tmp.x, dy = tmp2.y - tmp.y, d = Math.hypot(dx, dy) || 1;
         this.fling(o, dx / d * (6 + Math.random() * 8), dy / d * (6 + Math.random() * 8));
       }
-      for (let i = 0; i < DROPS - this.dropsDone + 1; i++) {
+      for (let i = 0; i < 1; i++) {
         const a = Math.random() * Math.PI * 2;
         g.tokens.spawn(tmp.x, tmp.y, Math.cos(a) * 5 - 3, Math.sin(a) * 5);
       }
@@ -385,6 +450,7 @@ export class Boss {
   private pose(dt: number) {
     const g = this.g, m = this.model, r = m.root;
     this.open += (this.openTarget - this.open) * (1 - Math.exp(-dt * 6));
+    this.claw += (this.clawTarget - this.claw) * (1 - Math.exp(-dt * (this.clawTarget > this.claw ? 14 : 5)));
     // the sweep slams fast and hauls back slow
     const sk = this.sweepTarget > this.sweep ? 9 : 2.2;
     this.sweep += (this.sweepTarget - this.sweep) * (1 - Math.exp(-dt * sk));
@@ -393,7 +459,7 @@ export class Boss {
     r.rotation.set(0.12, 0.22 + Math.sin(this.t * 0.5) * 0.05, Math.sin(this.t * 0.7) * 0.04);
     this.def.pose(this, m, dt);
     m.flash(this.flash * 0.8);
-    const pulse = 3.5 + Math.sin(this.t * 5) * 1.2 + this.open * 2.5 + this.flash * 4;
+    const pulse = 2.6 + Math.sin(this.t * 5) * 0.8 + this.open * 1.8 + this.flash * 3;
     for (const mat of m.mats.get('core') ?? []) (mat as THREE.MeshBasicMaterial).color.copy(this.tint).multiplyScalar(pulse);
 
     // core glow + beam visuals

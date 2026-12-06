@@ -22,7 +22,7 @@ import { SECTORS } from '../data/sectors';
 import { RewardDef } from '../data/rewards';
 import { instance, ModelInstance, socketWorld } from '../render/Models';
 import { plasmaTime } from '../render/Materials';
-import { ARENA, LOOK } from '../render/Stage';
+import { ARENA, BOSS_LOOK, LOOK, VIEW, setLook } from '../render/Stage';
 
 /** Anything a player shot can hit. `group` stops chain lightning re-hitting one boss. */
 export interface Target { x: number; y: number; r: number; group?: object; hit(dmg: number, hx: number, hy: number): void }
@@ -123,11 +123,16 @@ export class Game {
 
     this.director.update(dt);
     this.course.update(dt);
+    this.backdrop.dustOn = this.course.rocky ? 0 : 1;
     this.backdrop.update(dt, this.course.vx, this.course.vy);
     this.player.update(dt);
     this.course.collideShip();
     // the ship's height pushes the camera up/down by up to 20% of the screen
-    const look = THREE.MathUtils.clamp(this.player.y / (ARENA.halfH - 0.9), -1, 1) * LOOK;
+    // ...and in a boss fight the arena opens up, so the camera can travel much further
+    const ph = this.director.phase;
+    const wantLook = ph === 'warning' || ph === 'boss' ? BOSS_LOOK : LOOK;
+    if (VIEW.look !== wantLook) setLook(VIEW.look + THREE.MathUtils.clamp(wantLook - VIEW.look, -4 * dt, 4 * dt));
+    const look = THREE.MathUtils.clamp(this.player.y / (ARENA.halfH - 0.9), -1, 1) * VIEW.look;
     this.stage.look += (look - this.stage.look) * (1 - Math.exp(-dt * 3.5));
     this.trail.update(dt);
     this.field.update(dt);

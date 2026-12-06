@@ -37,7 +37,7 @@ interface Piece {
   rock: boolean; quiet: boolean;
   /** x range with a back wall (enclosed caves); it curves away into the dark at the ends. */
   bx0: number; bx1: number;
-  pace?: { from: number; to: number; release: number; done: boolean; t: number; route: [number, number][] };
+  pace?: { from: number; to: number; release: number; trap: Box; done: boolean; t: number; held: boolean; route: [number, number][] };
   limpets: { x: number; y: number; dx: number; dy: number; spawned: boolean; hidden: boolean }[];
   /** Missile power capsule (random, mid-cave). Position resolved to open space when it comes near. */
   capsule: { x: number; y: number; placed: boolean; taken: boolean; model: ModelInstance | null; t: number } | null;
@@ -231,7 +231,8 @@ export class Course {
       x0: x0 - 2, y0: y0 - 2, x1: x1 + 2, y1: y1 + 2, rock: true, quiet: !!def.quiet,
       bx0: def.name === 'mouth' ? X(12) : x0, bx1: def.name === 'exit' ? X(22) : x1,
       pace: def.pace ? {
-        from: X(def.pace.from), to: X(def.pace.to), release: X(def.pace.release), done: false, t: 0,
+        from: X(def.pace.from), to: X(def.pace.to), release: X(def.pace.release), done: false, t: 0, held: false,
+        trap: ((b: Box): Box => { const ya = Y(b[1]), yb = Y(b[3]); return [X(b[0]), Math.min(ya, yb), X(b[2]), Math.max(ya, yb)]; })(def.pace.trap),
         route: (def.route ?? []).map(([x, y]): [number, number] => [X(x), Y(y)]),
       } : undefined,
       limpets: [
@@ -329,16 +330,27 @@ export class Course {
     // the camera: pace stretch (follows the ship) or the normal scroll along the rail
     const pc = this.pieces.find((q) => q.pace && !q.pace.done && this.cx >= q.pace.from - 0.01 && this.s < q.s1);
     if (!pc) this.hint = null;
-    if (pc && pc.pace) {
+    const shipW = p.x + this.cx, shipWY = p.y + this.cy;
+    const trap = pc?.pace?.trap;
+    // in the dead end? (once held, the ship must clearly leave the box to release it: no flicker at the edge)
+    const m = pc?.pace?.held ? 1.5 : 0;
+    const trapped = !!trap && shipW > trap[0] - m && shipW < trap[2] && shipWY > trap[1] - m && shipWY < trap[3] + m;
+    if (pc?.pace) pc.pace.held = trapped;
+    if (pc && pc.pace && (trapped || !p.alive)) {
+      // in the dead end (or respawning there): hold, and follow the ship both ways so it can back out
       const pace = pc.pace;
-      const shipW = p.x + this.cx;
-      if (p.alive && shipW > pace.release) pace.done = true;
       pace.t += dt;
-      this.drawRoute(pace);
-      const target = p.alive ? THREE.MathUtils.clamp(shipW + 5, pace.from, pace.to) : this.cx;
+      this.drawRoute(pace, p.alive ? [shipW, shipWY] : null);
+      // the camera stays put while the ship keeps between 10 units from the left edge and 6 from the right
+      const keep = THREE.MathUtils.clamp(this.cx, shipW - 6, shipW + 10);
+      const target = p.alive ? THREE.MathUtils.clamp(keep, pace.from, Math.max(pace.to, this.cx)) : this.cx;
       const step = THREE.MathUtils.clamp(target - this.cx, -8 * dt, 8 * dt);
       this.s += step;
     } else {
+      if (pc?.pace) {
+        if (p.alive && shipW > pc.pace.release) pc.pace.done = true;
+        this.hint = null;
+      }
       // boost out only once the camera is in the exit piece (never through playable rock)
       const here = this.pieceAtCamera();
       const boost = this.mode === 'exiting' && (here?.def.name === 'exit' || here?.rock === false);
@@ -366,13 +378,15 @@ export class Course {
   hint: { x: number; y: number } | null = null;
 
   /** Hesitating at a fork: after a few seconds, chevrons pulse along the way through. */
-  private drawRoute(pace: NonNullable<Piece['pace']>) {
+  private drawRoute(pace: NonNullable<Piece['pace']>, from: [number, number] | null) {
     this.hint = null;
     if (pace.t < 5 || pace.route.length < 2) return;
-    const g = this.g, sp = g.sprites, p = g.player;
+    const g = this.g, sp = g.sprites;
     const a = Math.min(1, (pace.t - 5) * 1.5);
     const c = new THREE.Color(this.style?.glow ?? 0x7fe8ff);
-    const pts = pace.route;
+    // from the ship, back out to the mouth of the dead end, then along the way through
+    const back: [number, number] = [pace.trap[0] - 2, (pace.route[0][1] + (pace.trap[1] + pace.trap[3]) / 2) / 2];
+    const pts = from ? [from, back, ...pace.route] : pace.route;
     // walk the route in steps; a bright pulse travels along it
     let total = 0;
     const lens = pts.slice(1).map((q, i) => { const l = Math.hypot(q[0] - pts[i][0], q[1] - pts[i][1]); total += l; return l; });
@@ -388,7 +402,7 @@ export class Course {
         const r = ang + s * 2.4;
         sp.push(x + Math.cos(r) * 0.35, y + Math.sin(r) * 0.35, 0.5, 0.8, 0.14, r, c.r * 2 * glow, c.g * 2 * glow, c.b * 2 * glow, a, Shape.Bolt);
       }
-      if (!this.hint && x > p.x + 2) this.hint = { x, y };
+      if (!this.hint && d > 3) this.hint = { x, y };
     }
   }
 

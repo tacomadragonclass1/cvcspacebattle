@@ -90,6 +90,9 @@ export class Backdrop {
   private time = 0;
   private dummy = new THREE.Object3D();
   private dust: { x: number; y: number; z: number; s: number }[] = [];
+  /** 1 in open space, fades to 0 inside caves (in a tunnel the streaks read as rain). */
+  dustOn = 1;
+  private dustK = 1;
 
   constructor(private stage: Stage, private sprites: Sprites) {
     const scene = stage.scene;
@@ -266,6 +269,7 @@ export class Backdrop {
     // Speed dust: faint streaks on and around the play plane. They lengthen in warp.
     // streaks point along the camera's motion (sideways normally, vertical in a shaft)
     const rot = Math.atan2(dy, dx || 1e-6);
+    this.dustK += (Math.max(this.dustOn, this.warp) - this.dustK) * (1 - Math.exp(-dt * 2.5));
     for (const d of this.dust) {
       d.x -= dx * (1.6 + d.s);
       d.y -= dy * (1.6 + d.s);
@@ -274,7 +278,8 @@ export class Backdrop {
       if (d.y < -16) { d.y = 16; d.x = (Math.random() * 2 - 1) * 26; }
       if (d.y > 16) { d.y = -16; d.x = (Math.random() * 2 - 1) * 26; }
       const len = 0.25 + this.warp * 14 + d.s * 0.3;
-      const a = 0.25 + this.warp * 0.6;
+      const a = (0.25 + this.warp * 0.6) * this.dustK;
+      if (a < 0.005) continue;
       this.sprites.push(d.x, d.y, d.z, len, 0.05 + this.warp * 0.05, rot, 0.5 * a, 0.65 * a, 1.0 * a, 0.7, Shape.Bolt);
     }
   }
