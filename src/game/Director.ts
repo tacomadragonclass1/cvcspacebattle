@@ -6,12 +6,15 @@ import { SECTORS } from '../data/sectors';
 /**
  * One cycle of the game, as a phase machine:
  *
- *   intro → initial → vowel → final → blend → warning → boss → victory → release → warp → (next sector) intro
+ *   intro → initial → vowel → final → blend → [run] → warning → boss → victory → release → warp → (next sector) intro
+ *
+ * The letter phases fly through the sector's caves. "run" is the rest of the
+ * cave after the word is built: same enemies, now with the word weapon.
  *
  * Enemies keep coming during the letter phases, so building the word happens
  * INSIDE the shooter, not in a pause between rounds.
  */
-export type Phase = 'intro' | 'initial' | 'vowel' | 'final' | 'blend' | 'warning' | 'boss' | 'victory' | 'release' | 'warp' | 'gameover';
+export type Phase = 'intro' | 'initial' | 'vowel' | 'final' | 'blend' | 'run' | 'warning' | 'boss' | 'victory' | 'release' | 'warp' | 'gameover';
 
 export class Director {
   phase: Phase = 'intro';
@@ -44,6 +47,7 @@ export class Director {
         g.audio.intensity = 0;
         break;
       case 'initial':
+        g.course.enterCave();
         this.c1 = g.planner.pickInitial();
         this.offer([this.c1], 0, 1.0);
         break;
@@ -55,15 +59,13 @@ export class Director {
         break;
       case 'blend':
         g.trail.invite = -1;
-        g.trail.readingLine = true;
         this.blendDone = false;
         this.word = g.trail.word;
         g.planner.remember(this.word);
+        g.course.requestExit();
         this.playBlend();
         break;
       case 'warning':
-        g.trail.readingLine = false;
-        g.trail.resetPath();
         g.hud.warning(2.6);
         g.audio.warning();
         break;
@@ -146,6 +148,8 @@ export class Director {
     g.hud.gameOver(false);
     g.player.lives = 3;
     g.player.reset();
+    g.multiplier = 1;
+    g.clearWingmen();
     g.resetCycle();
     this.go('intro');
   }
@@ -153,12 +157,14 @@ export class Director {
   update(dt: number) {
     const g = this.g;
     this.t += dt;
+    if (this.phase === 'run') this.spawnWaves(dt);
     if (this.letterPhase) {
       this.spawnWaves(dt);
-      if (this.needGroup && (this.groupT -= dt) <= 0 && !g.field.active) {
-        this.needGroup = false;
-        g.field.spawnGroup(this.pending.letters, this.pending.slot);
-        g.hud.setWord(g.trail.letters, this.pending.slot);
+      if (this.needGroup && (this.groupT -= dt) <= 0 && !g.field.active && !g.course.quiet) {
+        if (g.field.spawnGroup(this.pending.letters, this.pending.slot)) {
+          this.needGroup = false;
+          g.hud.setWord(g.trail.letters, this.pending.slot);
+        } else this.groupT = 0.4;     // no room at the screen edge (cave wall): try again shortly
       }
     }
     switch (this.phase) {
@@ -170,7 +176,11 @@ export class Director {
           this.blendDone = true;
           this.judge();
         }
-        if (this.t > this.blendLen + 2.2) this.go('warning');
+        // the boss only comes once we're out of the caves
+        if (this.t > this.blendLen + 2.2) this.go(g.course.clear ? 'warning' : 'run');
+        break;
+      case 'run':
+        if (g.course.clear) this.go('warning');
         break;
       case 'warning':
         if (this.t > 2.8) this.go('boss');
@@ -228,6 +238,7 @@ export class Director {
 
   private spawnWaves(dt: number) {
     const g = this.g;
+    if (g.course.quiet) return;        // up/down a shaft: the shaft itself is the challenge
     const ws = g.sector.waves;
     for (let i = 0; i < ws.length; i++) {
       this.waveT[i] -= dt;
@@ -239,7 +250,7 @@ export class Director {
       }
     }
     this.rockT -= dt;
-    if (this.rockT <= 0) { this.rockT = 9 + Math.random() * 5; g.enemies.wave('rock', 2); }
+    if (this.rockT <= 0) { this.rockT = 9 + Math.random() * 5; if (!g.course.rocky) g.enemies.wave('rock', 2); }
   }
 }
 

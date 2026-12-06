@@ -36,6 +36,8 @@ export class Particles {
     this.live.push(p);
   }
 
+  shift(dx: number, dy: number) { for (const p of this.live) { p.x += dx; p.y += dy; } }
+
   /** A radial burst of sparks plus a soft glow, the basic "something got hit". */
   burst(x: number, y: number, color: number, count: number, speed: number, size = 0.25, life = 0.55) {
     for (let i = 0; i < count; i++) {

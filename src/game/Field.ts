@@ -2,6 +2,7 @@ import type { Game } from './Game';
 import { BubbleVisual, CONSONANT_TINT, VOWEL_TINT } from '../render/Bubble';
 import { BUBBLE_R } from './Trail';
 import { PLAY } from '../render/Stage';
+import { SCROLL } from './Course';
 
 /**
  * Letter bubbles floating in the play field, waiting to be flown through.
@@ -22,20 +23,39 @@ export class Field {
 
   get active() { return this.list.some((p) => p.dying < 0); }
 
-  spawnGroup(letters: string[], slot: number) {
-    const gid = ++this.groupId;
+  /** Returns false if there's no room right now (inside a cave wall): try again shortly. */
+  spawnGroup(letters: string[], slot: number): boolean {
     const n = letters.length;
     const span = n === 1 ? 0 : n === 2 ? 7 : 11;
     const centre = n === 1 ? (Math.random() * 2 - 1) * 4 : (Math.random() - 0.5) * 1.5;
+    const c = this.g.course;
+    const spots: { x: number; y: number }[] = [];
+    if (c.rocky) {
+      // in a cave: string the choices along the tunnel, one behind the other
+      for (let i = 0; i < n; i++) {
+        const x = PLAY.halfW + 2.5 + i * 3.6;
+        const y = c.openY(x, centre, BUBBLE_R * 1.5);
+        if (y === null) return false;
+        spots.push({ x, y });
+      }
+    } else {
+      letters.forEach((_, i) => spots.push({
+        x: PLAY.halfW + 2.5 + (i % 2) * 1.2,
+        y: n === 1 ? centre : centre - span / 2 + (span * i) / (n - 1),
+      }));
+    }
+    const gid = ++this.groupId;
     letters.forEach((ch, i) => {
       const v = new BubbleVisual(ch, BUBBLE_R * 1.08, slot === 1 ? VOWEL_TINT : CONSONANT_TINT);
-      const y = n === 1 ? centre : centre - span / 2 + (span * i) / (n - 1);
-      const x = PLAY.halfW + 2.5 + (i % 2) * 1.2;
+      const { x, y } = spots[i];
       v.group.position.set(x, y, 0);
       this.g.stage.scene.add(v.group);
       this.list.push({ v, x, y, baseY: y, t: Math.random() * 6, slot, group: gid, dying: -1 });
     });
+    return true;
   }
+
+  shift(dx: number, dy: number) { for (const b of this.list) { b.x += dx; b.baseY += dy; b.y += dy; } }
 
   update(dt: number) {
     const g = this.g, p = g.player;
@@ -53,7 +73,8 @@ export class Field {
         continue;
       }
       // drift left with a gentle bob; slow down a little once on screen so it can be reached
-      b.x -= (b.x > PLAY.halfW - 3 ? 4.5 : 2.6) * dt;
+      // in caves the letters sit still in the tunnel (move with the rock)
+      b.x -= (g.course.rocky ? SCROLL : b.x > PLAY.halfW - 3 ? 4.5 : 2.6) * dt;
       b.y = b.baseY + Math.sin(b.t * 1.3) * 0.45;
       // magnet assist: a near miss still counts
       const dx = p.x - b.x, dy = p.y - b.y, d = Math.hypot(dx, dy);

@@ -3,8 +3,7 @@ import type { Game } from './Game';
 import { instance, ModelInstance, socketWorld } from '../render/Models';
 import { Shape } from '../fx/Sprites';
 
-/** Play-area limits for the ship. Left limit keeps the 3 trailing letters on screen. */
-export const SHIP_BOUNDS = { minX: -8.2, maxX: 13.5, minY: -7.8, maxY: 7.8 };
+import { ARENA } from '../render/Stage';
 const SCALE = 1.0;
 const SPEED = 13;
 const MAX_HEALTH = 5;
@@ -23,7 +22,10 @@ export class Player {
   maxHealth = MAX_HEALTH;
   lives = 3;
   invuln = 0;       // seconds of post-hit or shield invulnerability
-  shield = 0;       // seconds of shield reward (visible bubble)
+  shield = 0;       // seconds of spawn protection (visible bubble)
+  /** Shield power-up: hits it will absorb. Kept until used or the ship is lost. */
+  barrier = 0;
+  /** Overcharge power-up (faster, stronger bolts). Kept until the ship is lost. */
   overcharge = 0;
   alive = true;
   respawnT = 0;
@@ -31,6 +33,8 @@ export class Player {
   entering = 0;
   private kx = 0; private ky = 0;          // knockback impulse
   private alarmT = 0;
+  /** Height the fly-in heads for (an open spot when we're in a cave). */
+  private enterY = 0;
   private debris: { obj: THREE.Object3D; vx: number; vy: number; vz: number; spin: THREE.Vector3; t: number }[] = [];
   private fireT = 0;
   private bank = 0;
@@ -48,7 +52,7 @@ export class Player {
 
   /** Fresh start (new game / continue): ship in place, no fly-in. */
   reset() {
-    this.x = -5; this.y = 0; this.vx = this.vy = 0; this.kx = this.ky = 0;
+    this.x = -5; this.y = this.g.course?.openY(-5, 0, 1.4) ?? 0; this.vx = this.vy = 0; this.kx = this.ky = 0;
     this.health = this.maxHealth; this.alive = true; this.invuln = 0; this.entering = 0;
     this.shield = 2;
     this.model.root.visible = true;
@@ -58,13 +62,16 @@ export class Player {
 
   /** A new ship after a death: flies in from the left edge inside a shield bubble. */
   private respawn() {
-    this.x = -19; this.y = 0; this.vx = this.vy = 0; this.kx = this.ky = 0;
+    this.x = this.leftEdge() - 3; this.y = 0; this.vx = this.vy = 0; this.kx = this.ky = 0;
+    this.enterY = this.g.course.openY(-5, 0, 1.6) ?? 0;
     this.health = this.maxHealth; this.alive = true;
     this.entering = 1.0;
     this.shield = 3.2;                       // visible bubble = obviously safe
     this.model.root.visible = true;
     this.g.audio.respawn();
   }
+
+  private leftEdge() { return -this.g.stage.halfSizeAt(0).hw; }
 
   /** Shove the ship away (boss body contact) instead of draining health repeatedly. */
   knockback(dx: number, dy: number) {
@@ -74,6 +81,17 @@ export class Player {
 
   damage(n = 1) {
     if (!this.alive || this.entering > 0 || this.invuln > 0 || this.shield > 0 || this.g.director.safe) return;
+    if (this.barrier > 0) {
+      // the shield power-up takes the hit and breaks
+      this.barrier--;
+      this.invuln = 1.0;
+      this.g.audio.hurt();
+      this.g.stage.addShake(0.35);
+      this.g.flash(0.18, 0x6fd8ff);
+      this.g.rings.push({ x: this.x, y: this.y, t: 0, dur: 0.5, size: 6, color: 0x6fd8ff });
+      this.g.particles.burst(this.x, this.y, 0x6fd8ff, 30, 12);
+      return;
+    }
     this.health -= n;
     this.invuln = 1.6;
     this.g.audio.hurt();
@@ -92,6 +110,9 @@ export class Player {
     const g = this.g;
     this.alive = false;
     this.lives--;
+    // power-ups go down with the ship (wingmen fly on)
+    this.overcharge = 0; this.barrier = 0;
+    g.multiplier = 1;
     this.model.root.visible = false;
     g.slowmo(0.3, 0.7);
     g.flash(0.55, 0xff2244);
@@ -149,7 +170,6 @@ export class Player {
     const g = this.g;
     this.invuln = Math.max(0, this.invuln - dt);
     this.shield = Math.max(0, this.shield - dt);
-    this.overcharge = Math.max(0, this.overcharge - dt);
     this.updateDebris(dt);
     if (!this.alive) {
       if (this.lives >= 0 && (this.respawnT -= dt) <= 0) this.respawn();
@@ -160,8 +180,9 @@ export class Player {
       this.entering = Math.max(0, this.entering - dt);
       const k = 1 - this.entering;
       const e = 1 - Math.pow(1 - k, 3);
-      this.x = -19 + (-5 + 19) * e;
-      this.y += (0 - this.y) * (1 - Math.exp(-dt * 4));
+      const x0 = this.leftEdge() - 3;
+      this.x = x0 + (-5 - x0) * e;
+      this.y += (this.enterY - this.y) * (1 - Math.exp(-dt * 5));
       this.model.root.position.set(this.x, this.y, 0);
       this.model.root.rotation.set(0.38, 0, 0);
       this.drawEngines(dt);
@@ -184,8 +205,10 @@ export class Player {
     this.vy += (ty - this.vy) * k;
     const kd = Math.exp(-dt * 6);
     this.kx *= kd; this.ky *= kd;
-    this.x = THREE.MathUtils.clamp(this.x + (this.vx + this.kx) * dt, SHIP_BOUNDS.minX, SHIP_BOUNDS.maxX);
-    this.y = THREE.MathUtils.clamp(this.y + (this.vy + this.ky) * dt, SHIP_BOUNDS.minY, SHIP_BOUNDS.maxY);
+    // the whole screen width, right to the left edge; up/down includes the camera look range
+    const hw = g.stage.halfSizeAt(0).hw, top = ARENA.halfH - 0.9;
+    this.x = THREE.MathUtils.clamp(this.x + (this.vx + this.kx) * dt, -hw + 1.15, hw - 1.6);
+    this.y = THREE.MathUtils.clamp(this.y + (this.vy + this.ky) * dt, -top, top);
     this.history.unshift(this.history.pop()!);
     this.history[0].x = this.x; this.history[0].y = this.y;
 
@@ -231,8 +254,18 @@ export class Player {
   }
 
   private drawShield() {
-    if (this.shield <= 0) return;
     const s = this.g.sprites;
+    if (this.barrier > 0 && this.shield <= 0) {
+      // shield power-up: a steady thin shell, one extra ring per stored hit
+      const t = this.g.time;
+      const flick = this.invuln > 0 ? 0.5 : 1;
+      for (let i = 0; i < this.barrier; i++) {
+        const r = 3.3 + i * 0.45;
+        s.push(this.x, this.y, 0.8, r, r, t * (0.6 + i * 0.3) * (i % 2 ? -1 : 1), 0.25, 0.75, 1.1, 0.55 * flick, Shape.Ring);
+      }
+      s.push(this.x, this.y, 0.8, 3.2, 3.2, 0, 0.03, 0.1, 0.18, 0.8 * flick, Shape.Orb);
+    }
+    if (this.shield <= 0) return;
     const fade = Math.min(1, this.shield / 1.2);
     const pulse = 0.85 + Math.sin(this.g.time * 9) * 0.15;
     const blink = this.shield < 1.5 ? (Math.floor(this.g.time * 10) % 2 ? 0.4 : 1) : 1;

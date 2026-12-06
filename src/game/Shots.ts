@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Game } from './Game';
 import { Shape } from '../fx/Sprites';
-import { PLAY } from '../render/Stage';
+import { ARENA, PLAY } from '../render/Stage';
 
 export type ShotKind = 'basic' | 'laser' | 'scatter' | 'bubble' | 'orb' | 'needle';
 
@@ -37,19 +37,32 @@ export class Shots {
     this.list.push(s);
   }
 
-  clearEnemy() { this.list = this.list.filter((s) => s.team === 'player'); }
+  /**
+   * Remove all enemy fire. Marks them spent instead of rebuilding the list:
+   * this is called from INSIDE update (a bullet kills the ship -> death pops
+   * every bullet), and swapping the array mid-loop crashed the frame.
+   */
+  clearEnemy() { for (const s of this.list) if (s.team === 'enemy') s.life = -1; }
 
   update(dt: number) {
     const g = this.g, sp = g.sprites;
     const p = g.player;
+    const rocky = g.course.rocky;
     for (let i = this.list.length - 1; i >= 0; i--) {
       const s = this.list[i];
       s.age! += dt;
       s.x += s.vx * dt; s.y += s.vy * dt;
-      let dead = (s.life! -= dt) <= 0 || s.x > PLAY.halfW + 4 || s.x < -PLAY.halfW - 4 || Math.abs(s.y) > PLAY.halfH + 3;
+      let dead = (s.life! -= dt) <= 0 || s.x > PLAY.halfW + 4 || s.x < -PLAY.halfW - 4 || Math.abs(s.y) > ARENA.halfH + 3;
+      // rock stops every shot (a small spark where it hits)
+      if (!dead && rocky && g.course.solid(s.x, s.y) > 0) {
+        dead = true;
+        g.particles.burst(s.x, s.y, s.team === 'player' ? 0x9fe8ff : 0xff7ad0, 3, 5, 0.15, 0.25);
+      }
       if (!dead) {
         if (s.team === 'player') {
           dead = g.hitTargets(s);
+        } else if (g.hitWingmen(s.x, s.y, s.r)) {
+          dead = true;
         } else if (p.alive && Math.hypot(s.x - p.x, s.y - p.y) < s.r + p.hitR) {
           if (p.shield > 0) {
             g.particles.burst(s.x, s.y, 0x6fd8ff, 8, 8);

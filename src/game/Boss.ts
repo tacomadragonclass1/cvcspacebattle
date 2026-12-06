@@ -187,12 +187,13 @@ export class Boss {
     // movement: slow bob, track the player loosely (strongly while aiming the beam)
     const trackY = this.beam.warn > 0 && this.beam.warn > 0.6 ? p.y - (-0.3) : Math.sin(this.t * 0.45) * 2.6 - 0.4;
     const follow = this.beam.warn > 0.6 ? 3 : 0.8;
-    this.y += (THREE.MathUtils.clamp(trackY, -5.5, 4.5) - this.y) * (1 - Math.exp(-dt * follow));
+    this.y += (THREE.MathUtils.clamp(trackY, -7.5, 6.5) - this.y) * (1 - Math.exp(-dt * follow));
     this.x = FIGHT_X + Math.sin(this.t * 0.31) * 0.8;
 
     // contact damage
     // body contact: one hit, and a shove away from the boss (no repeated draining)
     if (p.alive) for (const z of this.targetsCache) if (Math.hypot(z.x - p.x, z.y - p.y) < z.r * 0.85 + p.hitR) { p.damage(1); p.knockback(p.x - z.x - 0.5, p.y - z.y); break; }
+    for (const z of this.targetsCache) g.hitWingmen(z.x, z.y, z.r * 0.85);
 
     if (this.attack === null) {
       this.jawTarget = 0;
@@ -253,6 +254,7 @@ export class Boss {
         } else if (this.beam.fire > 0) {
           this.beam.fire -= dt;
           if (p.alive && Math.abs(p.y - this.beam.y) < 1.0 && p.x < tmp.x) p.damage(1);
+          for (const w of [...g.wingmen]) if (Math.abs(w.y - this.beam.y) < 1.0 && w.x < tmp.x) g.hitWingmen(w.x, w.y, 0.1);
           if (this.beam.fire <= 0) this.endAttack();
         }
         break;

@@ -11,6 +11,10 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
  * this whole rectangle is always visible; wider screens just show more scenery.
  */
 export const PLAY = { halfW: 16, halfH: 9 };
+/** How far the ship can push the camera up or down: 20% of the screen height. */
+export const LOOK = PLAY.halfH * 2 * 0.2;
+/** Everything the ship can reach vertically: the screen plus the look range. */
+export const ARENA = { halfW: PLAY.halfW, halfH: PLAY.halfH + LOOK };
 
 /** Camera distance from the play plane, and its (narrow) vertical field of view. */
 const CAM_Z = 46;
@@ -76,6 +80,8 @@ export class Stage {
   fillLight: THREE.HemisphereLight;
   frontFill: THREE.DirectionalLight;
   shake = 0;
+  /** Vertical camera offset (the ship's look up/down), world units. */
+  look = 0;
   private shakeT = 0;
 
   constructor(canvas: HTMLCanvasElement) {
@@ -159,7 +165,7 @@ export class Stage {
     this.shake = Math.max(0, this.shake - dt * 2.2);
     const s = this.shake * this.shake * 0.5;
     this.camera.position.set(
-      Math.sin(this.shakeT * 53) * s, Math.cos(this.shakeT * 47) * s, CAM_Z,
+      Math.sin(this.shakeT * 53) * s, this.look + Math.cos(this.shakeT * 47) * s, CAM_Z,
     );
     this.camera.rotation.z = Math.sin(this.shakeT * 31) * s * 0.01;
     (this.grade.uniforms.uTime as THREE.IUniform).value = time;

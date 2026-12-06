@@ -13,9 +13,11 @@ export interface RewardDef {
 
 export const REWARDS: RewardDef[] = [
   { id: 'heal', kind: 'heal', label: 'REPAIR', color: 0x5dffa8, amount: 2 },
-  { id: 'shield', kind: 'shield', label: 'SHIELD', color: 0x6fd8ff, seconds: 8 },
-  { id: 'overcharge', kind: 'overcharge', label: 'OVERCHARGE', color: 0xffb347, seconds: 8 },
-  { id: 'wingman', kind: 'wingman', label: 'WINGMAN', color: 0xc6a2ff, seconds: 16 },
-  { id: 'multiplier', kind: 'multiplier', label: 'SCORE x2', color: 0xffe066, seconds: 15, amount: 2 },
+  // Power-ups are KEPT — across sectors — until the ship is lost.
+  // shield: absorbs one hit per pickup (stacks to 3). wingman: stays until shot down.
+  { id: 'shield', kind: 'shield', label: 'SHIELD', color: 0x6fd8ff, amount: 1 },
+  { id: 'overcharge', kind: 'overcharge', label: 'OVERCHARGE', color: 0xffb347 },
+  { id: 'wingman', kind: 'wingman', label: 'WINGMAN', color: 0xc6a2ff },
+  { id: 'multiplier', kind: 'multiplier', label: 'SCORE UP', color: 0xffe066, amount: 1 },
   { id: 'life', kind: 'life', label: 'EXTRA LIFE', color: 0xff7eb6 },
 ];

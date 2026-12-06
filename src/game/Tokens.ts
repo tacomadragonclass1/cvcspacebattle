@@ -114,5 +114,7 @@ export class Tokens {
     this.list.splice(i, 1);
   }
 
+  shift(dx: number, dy: number) { for (const k of this.list) { k.x += dx; k.y += dy; } }
+
   clear() { while (this.list.length) this.remove(this.list.length - 1); }
 }

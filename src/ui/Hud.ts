@@ -71,9 +71,10 @@ export class Hud {
       this.bossFill.style.width = `${Math.max(0, g.boss.hp / g.boss.maxHp) * 100}%`;
     }
     const st: string[] = [];
-    if (p.shield > 0) st.push(`<span style="color:#6fd8ff">SHIELD ${Math.ceil(p.shield)}</span>`);
-    if (p.overcharge > 0) st.push(`<span style="color:#ffb347">OVERCHARGE ${Math.ceil(p.overcharge)}</span>`);
-    if (g.multiplierT > 0) st.push(`<span style="color:#ffe066">SCORE x${g.multiplier} ${Math.ceil(g.multiplierT)}</span>`);
+    if (p.barrier > 0) st.push(`<span style="color:#6fd8ff">SHIELD ${'◆'.repeat(p.barrier)}</span>`);
+    if (p.overcharge > 0) st.push(`<span style="color:#ffb347">OVERCHARGE</span>`);
+    if (g.multiplier > 1) st.push(`<span style="color:#ffe066">SCORE x${g.multiplier}</span>`);
+    if (g.wingmen.length) st.push(`<span style="color:#c6a2ff">WINGMEN ${g.wingmen.length}</span>`);
     const html = st.join('');
     if (this.statusEl.innerHTML !== html) this.statusEl.innerHTML = html;
 

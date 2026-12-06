@@ -47,10 +47,6 @@ export class Trail {
   /** Short per-slot pulse (blending playback lights each letter as its sound plays). */
   pulse = [0, 0, 0];
   invalid = 0;
-  /** While true (the word is being read aloud), hold the letters in a horizontal
-   *  left-to-right line: stacked vertically, b-u-d reads top-down as "dub". */
-  readingLine = false;
-  private lineMix = 0;
   /** Flight path, newest point first. */
   private path: { x: number; y: number }[] = [];
 
@@ -98,7 +94,6 @@ export class Trail {
     // While the ship is dead or flying back in, the word waits where it is.
     const waiting = !p.alive || p.entering > 0;
     if (!waiting) this.trackPath(dt);
-    this.lineMix += ((this.readingLine ? 1 : 0) - this.lineMix) * (1 - Math.exp(-dt * 6));
     // Targets from the flight path, then the READING-ORDER rule: the letters may
     // stack vertically, but slot 0 is never right of slot 1, nor 1 right of 2,
     // nor 2 ahead of the ship. (Flying backwards used to make the path run ahead
@@ -111,9 +106,9 @@ export class Trail {
     }
     for (let i = 0; i < 3; i++) {
       const tp = targets[i];
-      const m = this.lineMix;
-      const tx = tp.x + (p.x - ARC[i] - tp.x) * m;
-      const ty = tp.y + (p.y - tp.y) * m + Math.sin(g.time * 1.6 + i * 0.9) * 0.08;
+      // ONE rule at all times (no special "reading" pose): the letters ride the path.
+      const tx = tp.x;
+      const ty = tp.y + Math.sin(g.time * 1.6 + i * 0.9) * 0.08;
       const pos = this.pos[i], vel = this.vel[i];
       // stiff, well-damped spring: tight on the path, still a little give
       const k = 220, c = 28;
@@ -218,6 +213,19 @@ export class Trail {
     for (let i = 1; i < 120; i++) this.path.push({ x: p.x - i * PATH_STEP, y: p.y });
   }
 
+  /**
+   * The camera moved through the world beyond the normal scroll. Vertically
+   * (up/down a shaft) the flight path moves with the world, so the letters
+   * hang below/above the ship like it climbed. Horizontally the path keeps its
+   * own steady drift, so holding still always relaxes into a readable word.
+   */
+  shift(_dx: number, dy: number) {
+    for (const q of this.path) q.y += dy;
+    for (const v of this.pos) v.y += dy;
+    for (const i of this.incoming) i.fy += dy;
+    for (const l of this.leaving) l.v.group.position.y += dy;
+  }
+
   /** Bubble world positions, for weapons that fire from the letters. */
   muzzles() { return this.slots.map((s, i) => (s ? this.pos[i] : null)); }
 
@@ -226,7 +234,6 @@ export class Trail {
     for (const l of this.leaving) { this.g.stage.scene.remove(l.v.group); l.v.dispose(); }
     for (const i of this.incoming) { this.g.stage.scene.remove(i.v.group); i.v.dispose(); }
     this.slots = [null, null, null]; this.leaving = []; this.incoming = [];
-    this.readingLine = false; this.lineMix = 0;
     this.weapon = null; this.energy = 0;
   }
 }

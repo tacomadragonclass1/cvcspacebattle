@@ -144,7 +144,7 @@ export class Backdrop {
       }
     }
     for (let i = 0; i < 70; i++) {
-      this.dust.push({ x: (Math.random() * 2 - 1) * 26, y: (Math.random() * 2 - 1) * 12, z: -12 + Math.random() * 14, s: Math.random() });
+      this.dust.push({ x: (Math.random() * 2 - 1) * 26, y: (Math.random() * 2 - 1) * 16, z: -12 + Math.random() * 14, s: Math.random() });
     }
   }
 
@@ -205,10 +205,14 @@ export class Backdrop {
   /** Environment map source: whichever sky is currently dominant. */
   skyTexture(name: string) { return this.textures.get(name)!; }
 
-  update(dt: number) {
+  /** camVx/camVy: how the course camera moved (world units/s); 3.4 right is the normal scroll. */
+  update(dt: number, camVx = 3.4, camVy = 0) {
     this.time += dt;
-    const v = this.speed * (1 + this.warp * 14);
+    const k = camVx / 3.4;
+    const v = this.speed * (k + this.warp * 14);
     const dx = v * dt;
+    // climbing or diving a shaft: the whole sky slides vertically too (parallax does the rest)
+    const dy = this.speed * (camVy / 3.4) * dt;
     // nebula: drift very slowly; both slots offset together so the crossfade is aligned
     const u = this.nebMat.uniforms;
     u.uOffA.value += dx * 0.000035;
@@ -216,9 +220,16 @@ export class Backdrop {
     for (const L of this.starLayers) {
       const pos = L.positions!;
       const half = L.span / 2;
+      const hh = this.stage.halfSizeAt(L.z).hh * 1.25;
       for (let i = 0; i < pos.length; i += 3) {
         pos[i] -= dx;
         if (pos[i] < -half) pos[i] += L.span;
+        else if (pos[i] > half) pos[i] -= L.span;
+        if (dy) {
+          pos[i + 1] -= dy;
+          if (pos[i + 1] < -hh) pos[i + 1] += hh * 2;
+          else if (pos[i + 1] > hh) pos[i + 1] -= hh * 2;
+        }
       }
       L.points!.geometry.getAttribute('position').needsUpdate = true;
       const m = L.points!.material as THREE.ShaderMaterial;
@@ -227,6 +238,10 @@ export class Backdrop {
     }
     // planet: parallax drift; during warp it slides off and the next one arrives
     this.planet.position.x -= dx * 0.6;
+    // vertical drift in shafts, easing back home afterwards
+    this.planet.position.y -= dy * 0.5;
+    const home = this.stage.halfSizeAt(this.planet.position.z).hh * 0.22;
+    this.planet.position.y += (home - this.planet.position.y) * (1 - Math.exp(-dt * 0.15));
     const ps = this.stage.halfSizeAt(this.planet.position.z);
     if (this.planet.position.x < -ps.hw - this.planet.scale.x) this.planet.position.x = ps.hw + this.planet.scale.x;
 
@@ -234,8 +249,9 @@ export class Backdrop {
       const { mesh, data } = belt;
       for (let i = 0; i < data.length; i++) {
         const r = data[i];
-        r.x -= dx;
+        r.x -= dx; r.y -= dy;
         const hs = this.stage.halfSizeAt(r.z);
+        if (r.y < -hs.hh * 1.2) r.y += hs.hh * 2.4; else if (r.y > hs.hh * 1.2) r.y -= hs.hh * 2.4;
         const lim = hs.hw * 1.3 + r.s * 2;
         if (r.x < -lim) { r.x = lim; r.y = (Math.random() * 2 - 1) * hs.hh * 0.95; }
         r.rx += r.vr * dt; r.ry += r.vr * 0.7 * dt;
@@ -248,12 +264,18 @@ export class Backdrop {
       mesh.instanceMatrix.needsUpdate = true;
     }
     // Speed dust: faint streaks on and around the play plane. They lengthen in warp.
+    // streaks point along the camera's motion (sideways normally, vertical in a shaft)
+    const rot = Math.atan2(dy, dx || 1e-6);
     for (const d of this.dust) {
       d.x -= dx * (1.6 + d.s);
-      if (d.x < -28) { d.x = 28; d.y = (Math.random() * 2 - 1) * 12; }
+      d.y -= dy * (1.6 + d.s);
+      if (d.x < -28) { d.x = 28; d.y = (Math.random() * 2 - 1) * 16; }
+      if (d.x > 28) { d.x = -28; d.y = (Math.random() * 2 - 1) * 16; }
+      if (d.y < -16) { d.y = 16; d.x = (Math.random() * 2 - 1) * 26; }
+      if (d.y > 16) { d.y = -16; d.x = (Math.random() * 2 - 1) * 26; }
       const len = 0.25 + this.warp * 14 + d.s * 0.3;
       const a = 0.25 + this.warp * 0.6;
-      this.sprites.push(d.x, d.y, d.z, len, 0.05 + this.warp * 0.05, 0, 0.5 * a, 0.65 * a, 1.0 * a, 0.7, Shape.Bolt);
+      this.sprites.push(d.x, d.y, d.z, len, 0.05 + this.warp * 0.05, rot, 0.5 * a, 0.65 * a, 1.0 * a, 0.7, Shape.Bolt);
     }
   }
 }

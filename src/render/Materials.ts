@@ -164,6 +164,16 @@ export const MATERIALS: Record<string, MatFactory> = {
     color: 0x5a3a78, roughness: 0.36, metalness: 0.45, clearcoat: 0.8, clearcoatRoughness: 0.28,
     iridescence: 0.6, iridescenceIOR: 1.5, envMapIntensity: 1.4,
   }),
+  // ivory horn/fins (lancer): pale, a little waxy, so it reads against dark chitin
+  bone: () => new THREE.MeshPhysicalMaterial({
+    color: 0xcabca4, roughness: 0.5, metalness: 0.0, clearcoat: 0.35, clearcoatRoughness: 0.4,
+    sheen: 0.4, sheenColor: new THREE.Color(0xffe8d0), envMapIntensity: 1.1,
+  }),
+  // soft living tissue (spore petals and tendrils): sheen + a faint inner glow
+  flesh: () => new THREE.MeshPhysicalMaterial({
+    color: 0x9a5a72, roughness: 0.55, metalness: 0.0, sheen: 0.8, sheenColor: new THREE.Color(0xff9ac8),
+    sheenRoughness: 0.5, emissive: 0x3a0a22, emissiveIntensity: 0.6, envMapIntensity: 1.0,
+  }),
   rock: () => new THREE.MeshStandardMaterial({
     color: 0x3a3646, roughness: 0.95, metalness: 0.05, flatShading: true,
   }),
@@ -181,3 +191,46 @@ export const MATERIALS: Record<string, MatFactory> = {
 
 /** Base material name, ignoring Blender's ".001" suffixes. */
 export function baseName(name: string) { return name.replace(/\.\d+$/, ''); }
+
+/**
+ * Cavern rock, for terrain built in WORLD coordinates (so the noise lines up
+ * across chunks). Mottled stone with faint strata, rare glowing veins, and a
+ * glowing LIP where the rock meets the flight plane (z ≈ 0): the lip is the
+ * collision edge, so you can always read exactly where the wall is.
+ */
+export function caveRock(rock: number, glow: number, back = false) {
+  const m = new THREE.MeshStandardMaterial({
+    color: new THREE.Color(rock).multiplyScalar(back ? 0.45 : 1), roughness: 0.86, metalness: 0.04, flatShading: false,
+    envMapIntensity: 0.5,
+  });
+  const uGlow = { value: new THREE.Color(glow) };
+  m.onBeforeCompile = (shader) => {
+    shader.uniforms.uTime = plasmaTime;
+    shader.uniforms.uGlow = uGlow;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>\nvarying vec3 vRockPos;${back ? '' : '\nattribute float aLip; varying float vLip;'}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvRockPos = position;${back ? '' : '\nvLip = aLip;'}`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+        varying vec3 vRockPos; uniform float uTime; uniform vec3 uGlow;${back ? '' : ' varying float vLip;'}
+        float rh(vec3 p) { return fract(sin(dot(p, vec3(12.9, 78.2, 37.7))) * 43758.5); }
+        float rn(vec3 p) {
+          vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(mix(rh(i), rh(i + vec3(1,0,0)), f.x), mix(rh(i + vec3(0,1,0)), rh(i + vec3(1,1,0)), f.x), f.y),
+                     mix(mix(rh(i + vec3(0,0,1)), rh(i + vec3(1,0,1)), f.x), mix(rh(i + vec3(0,1,1)), rh(i + vec3(1,1,1)), f.x), f.y), f.z);
+        }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        float mott = rn(vRockPos * 0.55) * 0.6 + rn(vRockPos * 1.7) * 0.3 + rn(vRockPos * 4.3) * 0.1;
+        float strata = 0.5 + 0.5 * sin(vRockPos.y * 1.25 + mott * 5.0);
+        diffuseColor.rgb *= (0.6 + mott * 0.65) * (0.85 + strata * 0.22);`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        float pulse = 0.75 + 0.25 * sin(uTime * 1.6 + vRockPos.x * 0.35 + vRockPos.y * 0.2);
+        ${back ? '' : `float lip = smoothstep(0.35, 1.0, vLip);
+        totalEmissiveRadiance += uGlow * lip * 0.7 * pulse;`}
+        float v = rn(vRockPos * 0.31 + vec3(7.1, 3.3, 1.7));
+        float vein = (1.0 - smoothstep(0.0, 0.012, abs(v - 0.5))) * smoothstep(0.62, 0.8, rn(vRockPos * 0.11 + 3.0));
+        totalEmissiveRadiance += uGlow * vein * ${back ? '0.6' : '1.3'} * pulse;`);
+  };
+  m.customProgramCacheKey = () => (back ? 'cave-rock-back' : 'cave-rock');
+  return m;
+}
