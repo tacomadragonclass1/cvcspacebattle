@@ -22,7 +22,8 @@ Testing flags: `?cave=fork` (play that cave piece first), `?sector=2` (start in 
 | Sight words + the reward each gives | `src/data/sightwords.ts` |
 | Reward tuning (durations, amounts) | `src/data/rewards.ts` |
 | Word weapons (+ optional word→weapon map) | `src/data/weapons.ts` |
-| Sectors: backdrop, colours, enemy waves, cave look + length, boss health | `src/data/sectors.ts` |
+| Sectors: backdrop, colours, enemy waves, cave look + length, which boss + its health | `src/data/sectors.ts` |
+| Bosses: hit zones, attack order per phase, animation | `src/game/bossDefs.ts` |
 | Cave pieces (the level design: tunnels, shafts, forks, turrets) | `src/data/caverns.ts` |
 
 ## Rebuild the art
@@ -30,7 +31,9 @@ Testing flags: `?cave=fork` (play that cave piece first), `?sector=2` (start in 
     blender -b -P tools/blender/ship.py      # -> public/models/player.glb   (add `-- --preview` for check renders)
     blender -b -P tools/blender/enemies.py   # -> enemy_drone.glb, enemy_swarm.glb
     blender -b -P tools/blender/enemies2.py  # -> enemy_limpet.glb, enemy_lancer.glb, enemy_spore.glb
-    blender -b -P tools/blender/boss.py      # -> boss.glb
+    blender -b -P tools/blender/boss.py      # -> boss.glb (The Maw)
+    blender -b -P tools/blender/bosses2.py   # -> boss_choir.glb, boss_brood.glb
+    blender -b -P tools/blender/pickups.py   # -> capsule.glb (missile power-up)
     blender -b -P tools/blender/props.py     # -> asteroids.glb, token.glb
     tools/krea.py OUT.png W H SEED "prompt"  # one Krea 2 render via local ComfyUI (kept off Google Drive)
 

@@ -71,7 +71,7 @@ export class Director {
         break;
       case 'boss':
         g.shots.clearEnemy();
-        g.boss.start(g.sector.boss.hp, g.sector.boss.tint, g.sector.boss.aggression);
+        g.boss.start(g.sector.boss.kind, g.sector.boss.hp, g.sector.boss.tint, g.sector.boss.aggression);
         g.hud.bossBar(true, g.boss.name);
         g.audio.intensity = 1;
         break;

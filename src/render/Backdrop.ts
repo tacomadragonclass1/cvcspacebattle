@@ -20,7 +20,7 @@ const preloaded = new Map<string, THREE.Texture>();
 
 /** Load every sky/planet texture up front so sector switches never pop in. */
 export async function preloadBackdrop() {
-  const files: [string, string][] = [['nebula_a', 'jpg'], ['nebula_b', 'jpg'], ['planet_a', 'webp'], ['planet_b', 'webp']];
+  const files: [string, string][] = [['nebula_a', 'jpg'], ['nebula_b', 'jpg'], ['nebula_c', 'jpg'], ['planet_a', 'webp'], ['planet_b', 'webp'], ['planet_c', 'webp']];
   await Promise.all(files.map(async ([n, ext]) => {
     const t = await texLoader.loadAsync(`textures/${n}.${ext}`);
     t.colorSpace = THREE.SRGBColorSpace;

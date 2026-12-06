@@ -139,6 +139,25 @@ export function moltenRock() {
   return m;
 }
 
+/** Fine parallel grooves along object-space Y (rings round pipes, ribs across torsos). */
+function ribbed<T extends THREE.MeshStandardMaterial>(m: T, freq: number, depth: number): T {
+  m.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vRibPos;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRibPos = position;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vRibPos;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        float rib = sin(vRibPos.y * ${freq.toFixed(1)} + sin(vRibPos.x * 1.7) * 0.6);
+        float groove = smoothstep(0.55, 1.0, -rib);
+        diffuseColor.rgb *= 1.0 - groove * ${depth.toFixed(2)};`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        roughnessFactor = clamp(roughnessFactor + groove * 0.35, 0.0, 1.0);`);
+  };
+  m.customProgramCacheKey = () => `ribbed-${freq}-${depth}-${m.type}`;
+  return m;
+}
+
 export type MatFactory = () => THREE.Material;
 
 /** Factories so every model instance can own its materials (hit flashes are per instance). */
@@ -174,6 +193,15 @@ export const MATERIALS: Record<string, MatFactory> = {
     color: 0x9a5a72, roughness: 0.55, metalness: 0.0, sheen: 0.8, sheenColor: new THREE.Color(0xff9ac8),
     sheenRoughness: 0.5, emissive: 0x3a0a22, emissiveIntensity: 0.6, envMapIntensity: 1.0,
   }),
+  // Giger-style hull: glossy black-gunmetal with fine RIBBING (grooves in object
+  // space, so pipes and torsos get the ribbed-hose look from the shader, not greebles)
+  biomech: () => ribbed(new THREE.MeshPhysicalMaterial({
+    color: 0x111216, roughness: 0.22, metalness: 0.75, clearcoat: 1.0, clearcoatRoughness: 0.1, envMapIntensity: 1.6,
+  }), 7, 0.7),
+  // aged bone / pewter: skulls, ribs, organ pipes
+  bonegrey: () => ribbed(new THREE.MeshPhysicalMaterial({
+    color: 0x5f5b52, roughness: 0.42, metalness: 0.3, clearcoat: 0.6, clearcoatRoughness: 0.3, envMapIntensity: 1.1,
+  }), 9, 0.35),
   rock: () => new THREE.MeshStandardMaterial({
     color: 0x3a3646, roughness: 0.95, metalness: 0.05, flatShading: true,
   }),

@@ -9,7 +9,7 @@ import { MATERIALS, baseName } from './Materials';
  * so one enemy can flash white on a hit without lighting up all of them.
  * Shader programs are still shared — three.js keys them by material type.
  */
-const MODEL_FILES = ['player', 'enemy_drone', 'enemy_swarm', 'enemy_limpet', 'enemy_lancer', 'enemy_spore', 'boss', 'asteroids', 'token'] as const;
+const MODEL_FILES = ['player', 'enemy_drone', 'enemy_swarm', 'enemy_limpet', 'enemy_lancer', 'enemy_spore', 'boss', 'boss_choir', 'boss_brood', 'asteroids', 'token', 'capsule'] as const;
 export type ModelName = (typeof MODEL_FILES)[number];
 
 const cache = new Map<ModelName, THREE.Object3D>();

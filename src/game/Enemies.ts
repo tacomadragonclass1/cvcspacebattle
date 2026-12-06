@@ -128,8 +128,10 @@ export class Enemies {
   }
 
   /** A wall turret clinging to cave rock at (x, y), its back to the wall (normal nx, ny points out). */
-  spawnLimpet(x: number, y: number, nx: number, ny: number) {
-    const e = this.spawn('limpet', x, y, { nx, ny, fireT: 1.2 + Math.random() * 1.5 });
+  spawnLimpet(x: number, y: number, nx: number, ny: number, hidden = false) {
+    // hidden ones sit down in a pit: smaller, tougher to reach, worth more
+    const e = this.spawn('limpet', x, y, { nx, ny, fireT: 1.2 + Math.random() * 1.5, score: hidden ? 500 : 200 });
+    if (hidden) { e.model.root.scale.setScalar(0.72); e.r = 0.8; }
     e.aim = Math.atan2(ny, nx);
     return e;
   }

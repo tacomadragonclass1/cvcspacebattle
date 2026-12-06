@@ -73,6 +73,7 @@ export class Hud {
     const st: string[] = [];
     if (p.barrier > 0) st.push(`<span style="color:#6fd8ff">SHIELD ${'◆'.repeat(p.barrier)}</span>`);
     if (p.overcharge > 0) st.push(`<span style="color:#ffb347">OVERCHARGE</span>`);
+    if (p.missiles > 0) st.push(`<span style="color:#ff9a40">${p.missiles >= 2 ? 'TWIN MISSILES' : 'MISSILES'}</span>`);
     if (g.multiplier > 1) st.push(`<span style="color:#ffe066">SCORE x${g.multiplier}</span>`);
     if (g.wingmen.length) st.push(`<span style="color:#c6a2ff">WINGMEN ${g.wingmen.length}</span>`);
     const html = st.join('');

@@ -17,6 +17,9 @@
 //           through; chevrons light it up if the player hesitates.
 //   limpets wall turrets: [x, y, dirX, dirY] = start inside the tunnel, walk
 //           along dir until rock — the turret clings there, facing back out
+//   hidden  turrets down in floor pits / up in ceiling pockets: straight shots
+//           hit the pit walls, so only missiles (which crawl along the rock)
+//           can reach them. They pay well.
 //   gems    bonus crystals (bait for the dead ends)
 //   mirror  may be flipped top-to-bottom for variety (dead end up or down)
 //
@@ -38,6 +41,8 @@ export interface PieceDef {
   /** The way through a pace stretch. If the player hesitates, chevrons light it up. */
   route?: [number, number][];
   limpets?: [number, number, number, number][];
+  /** Turrets tucked into pits/pockets where straight shots can't reach — only missiles get them. */
+  hidden?: [number, number, number, number][];
   gems?: [number, number][];
   mirror?: boolean;
   /** No enemy waves or letter drops while the camera is in this piece (vertical shafts). */
@@ -132,6 +137,21 @@ export const PIECES: Record<string, PieceDef> = {
     carves: tunnel([[-4, 0, R], [10, 0, 6], [17, 3, 2.7], [27, 3, 2.7], [34, 0, 6], [48, 0, R]]),
     rail: [[0, 0], [44, 0]],
     gems: [[20, 3], [24, 3]],
+  },
+  // ---- bunkers: turrets dug into the floor and ceiling. Missiles only. ------------
+  // Two pits in the floor (tier-1 missiles reach them) and two pockets in the
+  // ceiling (tier-2). The turrets shoot up out of their holes, so a ship
+  // without missiles has to dodge through.
+  bunkers: {
+    name: 'bunkers', len: 58, exitY: 0,
+    zones: [[-4, -16, 62, 16]],
+    carves: [
+      ...tunnel([[-4, 0, R], [8, 0, 6], [50, 0, 6], [62, 0, R]]),
+      [15, -5, 15, -9.4, 1.35, 1.35], [33, -5, 33, -9.4, 1.35, 1.35],      // floor pits
+      [24, 5, 24, 9.4, 1.35, 1.35], [42, 5, 42, 9.4, 1.35, 1.35],          // ceiling pockets
+    ],
+    rail: [[0, 0], [58, 0]],
+    hidden: [[15, -7, 0, -1], [33, -7, 0, -1], [24, 7, 0, 1], [42, 7, 0, 1]],
   },
   // ---- a big cavern hall: stalactites, a floating island, turrets ------------------
   chamber: {

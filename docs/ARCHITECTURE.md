@@ -53,7 +53,24 @@ winding, pillars, climb (camera goes up a shaft), descent, pinch, chamber, and
 fork — a dead end you must back out of: the camera waits ("pace") and follows the
 ship both ways until it passes a point only the right branch reaches; hesitate
 and chevrons light the way. Shafts are "quiet" (no waves or letter drops).
-Turrets (`limpets`) and bonus crystals (`gems`) are placed per piece.
+Turrets (`limpets`) and bonus crystals (`gems`) are placed per piece. `bunkers`
+hides turrets in floor pits and ceiling pockets (`hidden`) that straight shots
+can't reach — that's what missiles are for.
+
+## Missiles (`game/Missiles.ts`)
+From the capsule pickup (Course places one at random mid-cave; always one early
+while the player can use it). Tier 1 drops to the floor, tier 2 adds the ceiling.
+A missile crawls: it moves along the rock's surface tangent and is held a fixed
+distance off it, so it runs down into pits and up the far wall. In open space the
+floor/ceiling is the edge of the play area. Lost with the ship.
+
+## Bosses (`game/Boss.ts` + `game/bossDefs.ts`)
+Boss.ts is the engine (health, attack timing, shedding sight words, death);
+bossDefs.ts describes each creature: model, hit zones (fixed or following a
+socket on a moving part), attack cycle per health phase, and a pose function.
+Each guards a core behind something that opens (`open`: jaws / ribcage / shell).
+Sector 1 The Maw, 2 The Hollow Choir (organ-pipe rain, rib doors, skull beam),
+3 The Brood Mother (lunging heads, tail sweep, births spore mines).
 
 ## Letter offering rules (`game/WordPlanner.ts`)
 Initial comes from a real word. Every offered vowel can still make a real word.

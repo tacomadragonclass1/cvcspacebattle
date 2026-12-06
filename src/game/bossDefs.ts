@@ -1,0 +1,179 @@
+import * as THREE from 'three';
+import type { Boss } from './Boss';
+import type { ModelInstance, ModelName } from '../render/Models';
+import type { EnemyKind } from './Enemies';
+
+/**
+ * The guardians. Boss.ts is the engine (health, attacks, shedding sight words,
+ * death); each entry here is one creature: its model, where it can be hit,
+ * what it does in each health phase, and how it moves.
+ *
+ * Every boss guards a CORE (zone 0) behind something that opens — jaws, a
+ * ribcage, a shell. `b.open` (0 shut … 1 wide) is how far; shots on the core
+ * do little while it's shut and a lot while it's open. The attacks that open
+ * it are the dangerous ones, so the reward for hitting hard is standing in front.
+ */
+export type Attack = 'bloom' | 'volley' | 'beam' | 'minions' | 'rain' | 'sweep' | 'lunge';
+
+export interface Zone {
+  /** Fixed point in model space (x, y)... */
+  at?: [number, number];
+  /** ...or follow a socket that moves (a head on a neck, a tail blade). */
+  socket?: string;
+  r: number;
+  /** Damage multiplier for hits here. Zone 0 (the core) uses the open/shut rule instead. */
+  mul: number;
+}
+
+export interface BossDef {
+  name: string;
+  model: ModelName;
+  scale: number;
+  fightX: number;
+  /** Vertical range it moves in while fighting. */
+  yRange: [number, number];
+  zones: Zone[];
+  /** Attack cycle per health phase (>66%, >33%, rest). */
+  schedule: Attack[][];
+  /** Nodes shed (blown off, a sight word flies out) as it weakens. */
+  plates: string[];
+  /** Parts thrown clear when it dies. */
+  fling: RegExp;
+  volleySockets: string[];
+  rainSockets?: string[];
+  minion: EnemyKind;
+  minionCount: number;
+  /** Animate the model's nodes from the boss state (called every frame). */
+  pose(b: Boss, m: ModelInstance, dt: number): void;
+}
+
+/** Rest transforms of animated nodes, so poses can add to them. */
+const rest = new WeakMap<THREE.Object3D, { rz: number; x: number; y: number }>();
+function base(o: THREE.Object3D) {
+  let r = rest.get(o);
+  if (!r) { r = { rz: o.rotation.z, x: o.position.x, y: o.position.y }; rest.set(o, r); }
+  return r;
+}
+
+export const BOSSES: Record<string, BossDef> = {
+  // ------------------------------------------------------------------ THE MAW
+  maw: {
+    name: 'THE MAW', model: 'boss', scale: 1, fightX: 9.6, yRange: [-7.5, 6.5],
+    zones: [
+      { at: [-2.4, 0.0], r: 0.95, mul: 1 },     // core, in the mouth
+      { at: [-3.6, 1.2], r: 1.1, mul: 0.45 },   // upper jaw
+      { at: [-3.5, -1.2], r: 1.0, mul: 0.45 },  // lower jaw
+      { at: [-0.5, 0.4], r: 2.4, mul: 0.45 },   // shoulders
+      { at: [1.6, 0.4], r: 2.2, mul: 0.45 },    // body
+      { at: [3.2, 0.3], r: 1.2, mul: 0.4 },     // haunch
+      { at: [0.6, 3.6], r: 1.1, mul: 0.4 },     // crown
+    ],
+    schedule: [
+      ['volley', 'bloom', 'volley', 'bloom'],
+      ['bloom', 'minions', 'volley', 'beam'],
+      ['beam', 'bloom', 'minions', 'volley', 'bloom'],
+    ],
+    plates: ['plate_0', 'plate_1', 'plate_2', 'plate_3', 'plate_4', 'plate_5'],
+    fling: /^(crest_|plate_|claw_|jaw_|venthood_)/,
+    volleySockets: ['vent_0', 'vent_1', 'vent_2', 'vent_3'],
+    minion: 'swarm', minionCount: 4,
+    pose(b, m, dt) {
+      const ju = m.node('jaw_upper'), jl = m.node('jaw_lower');
+      if (ju) ju.rotation.z = -0.42 * b.open;
+      if (jl) jl.rotation.z = 0.38 * b.open;
+      const ring = m.node('core_ring');
+      if (ring) ring.rotation.z += dt * (0.6 + b.open * 2.5 + (b.state === 'dying' ? 6 : 0));
+      const tail = m.node('tail');
+      if (tail) tail.rotation.z = Math.sin(b.t * 0.8) * 0.09;
+      const cl = m.node('claw_L'), cr = m.node('claw_R');
+      if (cl) cl.rotation.z = Math.sin(b.t * 1.3) * 0.2;
+      if (cr) cr.rotation.z = Math.sin(b.t * 1.3 + 1.4) * 0.2;
+    },
+  },
+
+  // ------------------------------------------------------------ THE HOLLOW CHOIR
+  // A cathedral of organ pipes on a hunched back. The ribcage parts like two
+  // doors over a green heart; the eyeless skull breathes the beam; the pipes
+  // throw shots high that rain down.
+  choir: {
+    name: 'THE HOLLOW CHOIR', model: 'boss_choir', scale: 1.15, fightX: 9.4, yRange: [-4.2, -1.6],
+    zones: [
+      { at: [-2.1, -0.3], r: 1.15, mul: 1 },    // heart, behind the ribs
+      { at: [-3.8, 3.9], r: 1.0, mul: 0.55 },   // skull
+      { at: [-2.9, -0.3], r: 1.2, mul: 0.4 },   // ribcage
+      { at: [0.4, 0.0], r: 2.9, mul: 0.4 },     // torso
+      { at: [0.9, 3.0], r: 1.6, mul: 0.4 },     // shoulders
+      { at: [0.9, 6.6], r: 1.9, mul: 0.3 },     // organ pipes
+      { at: [-2.6, -3.7], r: 1.0, mul: 0.4 },   // arms
+    ],
+    schedule: [
+      ['rain', 'volley', 'bloom', 'rain'],
+      ['bloom', 'rain', 'beam', 'minions', 'volley'],
+      ['beam', 'rain', 'bloom', 'rain', 'minions', 'beam'],
+    ],
+    plates: ['plate_0', 'plate_1', 'plate_2', 'plate_3', 'plate_4', 'plate_5'],
+    fling: /^(plate_|crest_|claw_|hose_|pipe_\d+$)/,
+    volleySockets: ['vent_0', 'vent_1', 'vent_2', 'vent_3'],
+    rainSockets: ['pipe_0', 'pipe_1', 'pipe_2', 'pipe_3', 'pipe_4'],
+    minion: 'swarm', minionCount: 5,
+    pose(b, m) {
+      const ru = m.node('ribs_upper'), rl = m.node('ribs_lower');
+      if (ru) ru.rotation.z = -0.95 * b.open + Math.sin(b.t * 2.1) * 0.02;
+      if (rl) rl.rotation.z = 0.85 * b.open - Math.sin(b.t * 2.1) * 0.02;
+      const skull = m.node('skull');
+      if (skull) skull.rotation.z = base(skull).rz + Math.sin(b.t * 0.6) * 0.06 + (b.attack === 'beam' ? -0.12 : 0);
+      const jaw = m.node('skull_jaw');
+      if (jaw) jaw.rotation.z = base(jaw).rz + (b.attack === 'beam' ? 0.55 : 0.08 + Math.sin(b.t * 3) * 0.04);
+      // a slow, heavy breathing sway of the whole body
+      const r = m.root;
+      r.rotation.z += Math.sin(b.t * 0.4) * 0.025;
+    },
+  },
+
+  // ------------------------------------------------------------ THE BROOD MOTHER
+  // A ribbed egg sac with three hooded lantern heads on long necks and a
+  // vertebrae tail curled over her back. The heads lunge and spit; the tail
+  // rears and slams its blade down across the screen; the shell parts to
+  // birth spore mines — and that's when the heart is open.
+  brood: {
+    name: 'THE BROOD MOTHER', model: 'boss_brood', scale: 1.3, fightX: 9.0, yRange: [-3.5, 2.5],
+    zones: [
+      { at: [-0.9, -0.3], r: 1.05, mul: 1 },    // heart, behind the shell
+      { socket: 'zhead_0', r: 0.85, mul: 0.6 },
+      { socket: 'zhead_1', r: 0.85, mul: 0.6 },
+      { socket: 'zhead_2', r: 0.85, mul: 0.6 },
+      { at: [0.9, -0.3], r: 2.5, mul: 0.4 },    // sac
+      { socket: 'zblade', r: 1.1, mul: 0.25 },  // tail blade (it hurts to touch!)
+    ],
+    schedule: [
+      ['lunge', 'bloom', 'lunge', 'sweep'],
+      ['sweep', 'minions', 'lunge', 'bloom'],
+      ['lunge', 'sweep', 'bloom', 'minions', 'sweep'],
+    ],
+    plates: ['plate_0', 'plate_1', 'plate_2', 'plate_3', 'plate_4', 'plate_5'],
+    fling: /^(plate_|crest_|shell_|leg_)/,
+    volleySockets: ['head_0', 'head_1', 'head_2'],
+    minion: 'spore', minionCount: 3,
+    pose(b, m) {
+      const su = m.node('shell_upper'), sl = m.node('shell_lower');
+      if (su) su.rotation.z = -0.85 * b.open;
+      if (sl) sl.rotation.z = 0.75 * b.open;
+      for (let i = 0; i < 3; i++) {
+        const n = m.node(`neck_${i}`);
+        if (!n) continue;
+        const r0 = base(n);
+        const l = b.lunge[i];
+        n.rotation.z = r0.rz + Math.sin(b.t * 1.1 + i * 2.1) * 0.07 + b.lungeAim[i] * l;
+        n.position.x = r0.x - l * 1.6;
+      }
+      // tail: a slow ripple down the chain, plus the sweep (rear back, then slam over and down)
+      for (let i = 0; i < 10; i++) {
+        const t = m.node(`tail_${i}`);
+        if (!t) continue;
+        const r0 = base(t);
+        const ripple = Math.sin(b.t * 1.4 - i * 0.55) * 0.05;
+        t.rotation.z = r0.rz + ripple + (i === 0 ? b.sweep * 1.55 : i < 4 ? b.sweep * 0.12 : 0);
+      }
+    },
+  },
+};

@@ -3,37 +3,21 @@ import type { Game, Target } from './Game';
 import { instance, ModelInstance, socketWorld } from '../render/Models';
 import { Shape } from '../fx/Sprites';
 import { PLAY } from '../render/Stage';
+import { BOSSES, BossDef, Attack } from './bossDefs';
 
 /**
- * Miniboss: The Maw.
+ * The guardian engine: health, attacks, shedding sight words, death.
+ * WHICH creature it is (model, hit zones, attack cycle, animation) comes from
+ * bossDefs.ts; the sector picks one.
  *
- * Its jaws guard a magenta core. Most attacks keep the jaws shut (the core
- * takes little damage); the radial "bloom" and the beam OPEN them — the risk
- * of standing in front is the chance to hit the weak point hard.
+ * Every boss guards a core behind something that opens (jaws, ribs, a shell).
+ * Most attacks keep it shut; the dangerous ones open it — standing in front is
+ * the price of hitting the weak point hard.
  *
  * Every 1/8 of its health it sheds something: an armour plate blows off and a
  * sight word breaks loose with it.
  */
-type Attack = 'bloom' | 'volley' | 'beam' | 'minions';
-const SCHEDULE: Attack[][] = [
-  ['volley', 'bloom', 'volley', 'bloom'],
-  ['bloom', 'minions', 'volley', 'beam'],
-  ['beam', 'bloom', 'minions', 'volley', 'bloom'],
-];
-const S = 1.0;
-const FIGHT_X = 9.6;
 const DROPS = 8;
-
-/** Hit zones in model space (x, y), radius, damage multiplier. Index 0 is the core. */
-const ZONES: [number, number, number, number][] = [
-  [-2.4, 0.0, 0.95, 1],      // core, in the mouth
-  [-3.6, 1.2, 1.1, 0.45],    // upper jaw
-  [-3.5, -1.2, 1.0, 0.45],   // lower jaw
-  [-0.5, 0.4, 2.4, 0.45],    // shoulders
-  [1.6, 0.4, 2.2, 0.45],     // body
-  [3.2, 0.3, 1.2, 0.4],      // haunch
-  [0.6, 3.6, 1.1, 0.4],      // crown
-];
 
 interface Debris { obj: THREE.Object3D; vx: number; vy: number; vz: number; spin: THREE.Vector3; t: number }
 
@@ -45,23 +29,29 @@ export class Boss {
   state: 'off' | 'enter' | 'fight' | 'dying' | 'dead' = 'off';
   hp = 1; maxHp = 1;
   x = 30; y = -0.6;
-  private t = 0;
+  t = 0;
   private stateT = 0;
-  private attack: Attack | null = null;
+  attack: Attack | null = null;
   private attackT = 0;
   private attackIdx = 0;
   private shotT = 0;
   private sub = 0;
   private rest = 2;
-  private jaw = 0; private jawTarget = 0;
+  /** How open the core's guard is (0 shut … 1 wide). */
+  open = 0; private openTarget = 0;
+  /** Brood: per-head lunge (0..1) and aim angle; tail sweep (-0.4 rear back … 1 slammed down). */
+  lunge = [0, 0, 0]; lungeAim = [0, 0, 0]; sweep = 0;
+  private sweepTarget = 0; private lungeHead = 0;
+  def: BossDef = BOSSES.maw;
   private flash = 0;
   private dropsDone = 0;
   private plates: (THREE.Object3D | null)[] = [];
+  private fightX = 9.6;
   private debris: Debris[] = [];
   private beam = { warn: 0, fire: 0, y: 0 };
   private aggression = 1;
   private tint = new THREE.Color(0xff3fb4);
-  name = 'THE MAW';
+  get name() { return this.def.name; }
   targetsCache: Target[] = [];
 
   constructor(private g: Game) {
@@ -73,21 +63,26 @@ export class Boss {
   get active() { return this.state === 'enter' || this.state === 'fight' || this.state === 'dying'; }
   get phase() { const f = this.hp / this.maxHp; return f > 0.66 ? 0 : f > 0.33 ? 1 : 2; }
 
+  private get S() { return this.def.scale; }
+
   /** Rebuild a fresh boss (models are re-instanced so broken parts come back). */
-  start(hp: number, tint: number, aggression: number) {
+  start(kind: string, hp: number, tint: number, aggression: number) {
     const g = this.g;
+    this.def = BOSSES[kind] ?? BOSSES.maw;
     g.stage.scene.remove(this.model.root);
-    this.model = instance('boss');
+    this.model = instance(this.def.model);
     g.stage.scene.add(this.model.root);
-    this.model.root.scale.setScalar(S);
-    this.plates = [0, 1, 2, 3, 4, 5].map((i) => this.model.node(`plate_${i}`) ?? null);
+    this.model.root.scale.setScalar(this.S);
+    this.plates = this.def.plates.map((n) => this.model.node(n) ?? null);
+    this.fightX = this.def.fightX;
+    this.lunge = [0, 0, 0]; this.sweep = 0; this.sweepTarget = 0;
     this.tint.setHex(tint);
     this.hp = this.maxHp = hp * (1 + g.loop * 0.3);
     this.aggression = aggression * (1 + g.loop * 0.15);
-    this.x = 30; this.y = -0.6; this.t = 0;
+    this.x = 30; this.y = (this.def.yRange[0] + this.def.yRange[1]) / 2; this.t = 0;
     this.state = 'enter'; this.stateT = 0;
     this.attack = null; this.attackIdx = 0; this.rest = 1.5;
-    this.dropsDone = 0; this.jaw = 0; this.jawTarget = 0;
+    this.dropsDone = 0; this.open = 0; this.openTarget = 0;
     this.beam.warn = this.beam.fire = 0;
     this.model.root.visible = true;
     g.audio.roar();
@@ -97,13 +92,15 @@ export class Boss {
   targets(): Target[] {
     if (this.state !== 'fight') return [];
     const out: Target[] = [];
-    ZONES.forEach(([lx, ly, r, mul], i) => {
+    const S = this.S;
+    this.model.root.updateMatrixWorld(true);
+    this.def.zones.forEach((z, i) => {
       const core = i === 0;
-      const m = core ? (0.35 + this.jaw * 2.2) : mul;
-      out.push({
-        x: this.x + lx * S, y: this.y + ly * S, r: r * S, group: this,
-        hit: (dmg, hx, hy) => this.damage(dmg * m, hx, hy, core),
-      });
+      const m = core ? (0.35 + this.open * 2.2) : z.mul;
+      let x: number, y: number;
+      if (z.socket) { socketWorld(this.model, z.socket, tmp); x = tmp.x; y = tmp.y; }
+      else { x = this.x + z.at![0] * S; y = this.y + z.at![1] * S; }
+      out.push({ x, y, r: z.r * S, group: this, hit: (dmg, hx, hy) => this.damage(dmg * m, hx, hy, core) });
     });
     return out;
   }
@@ -154,7 +151,8 @@ export class Boss {
     this.state = 'dying';
     this.stateT = 0;
     this.attack = null;
-    this.jawTarget = 1;
+    this.openTarget = 1;
+    this.sweepTarget = 0;
     g.shots.clearEnemy();
     g.slowmo(0.35, 1.1);
     g.audio.explode(true);
@@ -171,7 +169,7 @@ export class Boss {
     if (this.state === 'enter') {
       const k = Math.min(1, this.stateT / 3.4);
       const e = 1 - Math.pow(1 - k, 3);
-      this.x = 30 + (FIGHT_X - 30) * e;
+      this.x = 30 + (this.fightX - 30) * e;
       if (Math.random() < 0.3) g.stage.addShake(0.05);
       if (k >= 1) { this.state = 'fight'; this.stateT = 0; }
     } else if (this.state === 'fight') {
@@ -185,10 +183,14 @@ export class Boss {
   private fight(dt: number) {
     const g = this.g, p = g.player;
     // movement: slow bob, track the player loosely (strongly while aiming the beam)
-    const trackY = this.beam.warn > 0 && this.beam.warn > 0.6 ? p.y - (-0.3) : Math.sin(this.t * 0.45) * 2.6 - 0.4;
+    const [lo, hi] = this.def.yRange;
+    const mid = (lo + hi) / 2, amp = (hi - lo) / 2;
+    // the beam aims by moving the whole body so the mouth lines up with the ship
+    let trackY = mid + Math.sin(this.t * 0.45) * amp * 0.8;
+    if (this.beam.warn > 0.6) { socketWorld(this.model, 'mouth', tmp); trackY = this.y + (p.y - tmp.y); }
     const follow = this.beam.warn > 0.6 ? 3 : 0.8;
-    this.y += (THREE.MathUtils.clamp(trackY, -7.5, 6.5) - this.y) * (1 - Math.exp(-dt * follow));
-    this.x = FIGHT_X + Math.sin(this.t * 0.31) * 0.8;
+    this.y += (THREE.MathUtils.clamp(trackY, lo, hi) - this.y) * (1 - Math.exp(-dt * follow));
+    this.x = this.fightX + Math.sin(this.t * 0.31) * 0.8;
 
     // contact damage
     // body contact: one hit, and a shove away from the boss (no repeated draining)
@@ -196,10 +198,11 @@ export class Boss {
     for (const z of this.targetsCache) g.hitWingmen(z.x, z.y, z.r * 0.85);
 
     if (this.attack === null) {
-      this.jawTarget = 0;
+      this.openTarget = 0;
+      this.sweepTarget = 0;
       this.rest -= dt;
       if (this.rest <= 0) {
-        const list = SCHEDULE[this.phase];
+        const list = this.def.schedule[this.phase];
         this.attack = list[this.attackIdx++ % list.length];
         this.attackT = 0; this.sub = 0; this.shotT = 0;
         if (this.attack === 'beam') { this.beam.warn = 1.6; g.audio.charge(1.6); }
@@ -210,7 +213,7 @@ export class Boss {
     const speedUp = this.aggression * (1 + this.phase * 0.25);
     switch (this.attack) {
       case 'bloom': {
-        this.jawTarget = 1;
+        this.openTarget = 1;
         this.shotT -= dt;
         if (this.attackT > 0.5 && this.shotT <= 0 && this.sub < 4 + this.phase) {
           this.shotT = 0.6 / speedUp;
@@ -230,11 +233,12 @@ export class Boss {
         break;
       }
       case 'volley': {
-        this.jawTarget = 0.15;
+        this.openTarget = 0.15;
         this.shotT -= dt;
         if (this.shotT <= 0 && this.sub < 12) {
           this.shotT = (this.sub % 4 === 3 ? 0.55 : 0.14) / speedUp;
-          socketWorld(this.model, `vent_${this.sub % 4}`, tmp);
+          const vs = this.def.volleySockets;
+          socketWorld(this.model, vs[this.sub % vs.length], tmp);
           const dx = p.x - tmp.x, dy = p.y - tmp.y, d = Math.hypot(dx, dy) || 1;
           g.shots.add({ team: 'enemy', kind: 'needle', x: tmp.x, y: tmp.y, vx: dx / d * 11, vy: dy / d * 11, r: 0.28, dmg: 1, life: 5 });
           g.particles.emit(tmp.x, tmp.y, 1, 0, 0, 0.15, 1.4, 0xff9040, 3, Shape.Flare);
@@ -245,7 +249,7 @@ export class Boss {
         break;
       }
       case 'beam': {
-        this.jawTarget = 1;
+        this.openTarget = 0.6;
         socketWorld(this.model, 'mouth', tmp);
         if (this.beam.warn > 0) {
           this.beam.warn -= dt;
@@ -260,16 +264,76 @@ export class Boss {
         break;
       }
       case 'minions': {
-        this.jawTarget = 0.3;
+        // the guard opens to let them out: the core is exposed while it births
+        this.openTarget = this.def.minion === 'spore' ? 0.9 : 0.3;
         this.shotT -= dt;
-        if (this.shotT <= 0 && this.sub < 4) {
-          this.shotT = 0.35;
-          socketWorld(this.model, 'tail', tmp);
-          g.enemies.spawn('swarm', tmp.x, tmp.y, { baseY: tmp.y - 2 - this.sub * 1.5, amp: 2.2, freq: 1.8, phase: this.sub });
+        const n = this.def.minionCount;
+        if (this.attackT > 0.4 && this.shotT <= 0 && this.sub < n) {
+          this.shotT = 0.4;
+          socketWorld(this.model, this.def.minion === 'spore' ? 'core' : 'tail', tmp);
+          if (this.def.minion === 'spore') {
+            g.enemies.spawn('spore', tmp.x - 1, tmp.y, { baseY: tmp.y + (this.sub - (n - 1) / 2) * 3.2, amp: 0.6, freq: 1, phase: this.sub });
+          } else {
+            g.enemies.spawn('swarm', tmp.x, tmp.y, { baseY: tmp.y - 2 - this.sub * 1.5, amp: 2.2, freq: 1.8, phase: this.sub });
+          }
           g.particles.emit(tmp.x, tmp.y, 1, 0, 0, 0.3, 2.5, this.tint, 2.5, Shape.Flare);
           this.sub++;
         }
-        if (this.sub >= 4 && this.shotT <= 0) this.endAttack();
+        if (this.sub >= n && this.shotT <= -0.6) this.endAttack();
+        break;
+      }
+      case 'rain': {
+        // the organ pipes light up one by one, then throw shots high; they fall across the screen
+        this.openTarget = 0.1;
+        this.shotT -= dt;
+        const rs = this.def.rainSockets ?? ['core'];
+        const total = 7 + this.phase * 3;
+        if (this.shotT <= 0 && this.sub < total) {
+          this.shotT = 0.32 / speedUp;
+          socketWorld(this.model, rs[this.sub % rs.length], tmp);
+          const reach = 4 + Math.random() * 18;             // how far left this one lands
+          const vy = 10 + Math.random() * 3, ay = -11;
+          const tFlight = (vy + Math.sqrt(vy * vy + 2 * -ay * Math.max(0, tmp.y + 8))) / -ay;
+          g.shots.add({ team: 'enemy', kind: 'orb', x: tmp.x, y: tmp.y, vx: -reach / tFlight, vy, ay, r: 0.32, dmg: 1, life: 6 });
+          g.particles.emit(tmp.x, tmp.y, 1, 0, 2, 0.35, 2.2, this.tint, 3, Shape.Flare);
+          g.audio.hit();
+          this.sub++;
+        }
+        if (this.sub >= total && this.shotT < -0.8) this.endAttack();
+        break;
+      }
+      case 'lunge': {
+        // each head in turn: draw back, aim at the ship, snap forward and spit
+        this.openTarget = 0.1;
+        const per = 1.25 / speedUp;
+        const h = Math.floor(this.attackT / per);
+        if (h >= 3) { this.lunge = [0, 0, 0]; this.endAttack(); break; }
+        const k = (this.attackT % per) / per;
+        socketWorld(this.model, `head_${h}`, tmp);
+        // aim: rotate the neck so the head points toward the ship's height
+        this.lungeAim[h] = THREE.MathUtils.clamp((p.y - tmp.y) * -0.04, -0.3, 0.3);
+        this.lunge[h] = k < 0.45 ? -0.25 * (k / 0.45) : k < 0.6 ? -0.25 + 1.25 * ((k - 0.45) / 0.15) : 1 - (k - 0.6) / 0.4;
+        if (k >= 0.6 && this.sub === h) {
+          this.sub++;
+          const dx = p.x - tmp.x, dy = p.y - tmp.y, d = Math.hypot(dx, dy) || 1;
+          for (const sp of [-0.18, 0, 0.18]) {
+            const a = Math.atan2(dy, dx) + sp;
+            g.shots.add({ team: 'enemy', kind: 'needle', x: tmp.x, y: tmp.y, vx: Math.cos(a) * 12, vy: Math.sin(a) * 12, r: 0.28, dmg: 1, life: 5 });
+          }
+          g.particles.emit(tmp.x, tmp.y, 1, 0, 0, 0.2, 2.2, this.tint, 3, Shape.Flare);
+          g.audio.scatter();
+        }
+        break;
+      }
+      case 'sweep': {
+        // rear the tail back (the tell), slam it over and down across the screen, haul it back
+        this.openTarget = 0.2;
+        const T = this.attackT * speedUp;
+        if (T < 1.0) { this.sweepTarget = -0.45; if (this.sub === 0) { this.sub = 1; g.audio.charge(1.0); } }
+        else if (T < 1.9) { this.sweepTarget = 1; if (this.sub === 1) { this.sub = 2; g.audio.beam(); } }
+        else if (T < 3.0) this.sweepTarget = 0;
+        else this.endAttack();
+        if (this.sub === 2 && T > 1.25 && T < 1.5) g.stage.addShake(0.08);
         break;
       }
     }
@@ -285,8 +349,8 @@ export class Boss {
     this.y += Math.sin(this.stateT * 40) * 0.02;
     this.flash = 0.5 + Math.random() * 0.5;
     if (Math.random() < dt * 9) {
-      const z = ZONES[Math.floor(Math.random() * ZONES.length)];
-      const x = this.x + z[0] * S + (Math.random() - 0.5) * z[2] * 2, y = this.y + z[1] * S + (Math.random() - 0.5) * z[2] * 2;
+      const z = this.targetsCache.length ? this.targetsCache[Math.floor(Math.random() * this.targetsCache.length)] : { x: this.x, y: this.y, r: 2 };
+      const x = z.x + (Math.random() - 0.5) * z.r * 2, y = z.y + (Math.random() - 0.5) * z.r * 2;
       g.particles.explosion(x, y, 0.7 + Math.random() * 0.6, this.tint.getHex(), 0xffc070);
       g.audio.explode(false);
       g.stage.addShake(0.3);
@@ -301,7 +365,7 @@ export class Boss {
       g.audio.explode(true);
       // throw every detachable part
       const parts: THREE.Object3D[] = [];
-      this.model.root.traverse((o) => { if (/^(crest_|tailspine_|plate_|claw_|jaw_|fang_|venthood_)/.test(o.name) && o.parent && !/^fang_|^tailspine_/.test(o.name)) parts.push(o); });
+      this.model.root.traverse((o) => { if (this.def.fling.test(o.name) && o.parent) parts.push(o); });
       for (const o of parts) {
         o.getWorldPosition(tmp2);
         const dx = tmp2.x - tmp.x, dy = tmp2.y - tmp.y, d = Math.hypot(dx, dy) || 1;
@@ -320,27 +384,22 @@ export class Boss {
 
   private pose(dt: number) {
     const g = this.g, m = this.model, r = m.root;
-    this.jaw += (this.jawTarget - this.jaw) * (1 - Math.exp(-dt * 6));
+    this.open += (this.openTarget - this.open) * (1 - Math.exp(-dt * 6));
+    // the sweep slams fast and hauls back slow
+    const sk = this.sweepTarget > this.sweep ? 9 : 2.2;
+    this.sweep += (this.sweepTarget - this.sweep) * (1 - Math.exp(-dt * sk));
+    for (let i = 0; i < 3; i++) if (this.attack !== 'lunge') this.lunge[i] *= Math.exp(-dt * 5);
     r.position.set(this.x, this.y, 0);
     r.rotation.set(0.12, 0.22 + Math.sin(this.t * 0.5) * 0.05, Math.sin(this.t * 0.7) * 0.04);
-    const ju = m.node('jaw_upper'), jl = m.node('jaw_lower');
-    if (ju) ju.rotation.z = -0.42 * this.jaw;
-    if (jl) jl.rotation.z = 0.38 * this.jaw;
-    const ring = m.node('core_ring');
-    if (ring) ring.rotation.z += dt * (0.6 + this.jaw * 2.5 + (this.state === 'dying' ? 6 : 0));
-    const tail = m.node('tail');
-    if (tail) tail.rotation.z = Math.sin(this.t * 0.8) * 0.09;
-    const cl = m.node('claw_L'), cr = m.node('claw_R');
-    if (cl) cl.rotation.z = Math.sin(this.t * 1.3) * 0.2;
-    if (cr) cr.rotation.z = Math.sin(this.t * 1.3 + 1.4) * 0.2;
+    this.def.pose(this, m, dt);
     m.flash(this.flash * 0.8);
-    const pulse = 3.5 + Math.sin(this.t * 5) * 1.2 + this.jaw * 2.5 + this.flash * 4;
+    const pulse = 3.5 + Math.sin(this.t * 5) * 1.2 + this.open * 2.5 + this.flash * 4;
     for (const mat of m.mats.get('core') ?? []) (mat as THREE.MeshBasicMaterial).color.copy(this.tint).multiplyScalar(pulse);
 
     // core glow + beam visuals
     const s = g.sprites;
     socketWorld(m, 'core', tmp);
-    s.push(tmp.x, tmp.y, tmp.z + 0.5, 2.4 + this.jaw * 1.6, 2.4 + this.jaw * 1.6, 0, this.tint.r * 0.9, this.tint.g * 0.9, this.tint.b * 0.9, 0.5 + this.jaw * 0.3, Shape.Orb);
+    s.push(tmp.x, tmp.y, tmp.z + 0.5, 2.4 + this.open * 1.6, 2.4 + this.open * 1.6, 0, this.tint.r * 0.9, this.tint.g * 0.9, this.tint.b * 0.9, 0.5 + this.open * 0.3, Shape.Orb);
     if (this.beam.warn > 0 || this.beam.fire > 0) {
       socketWorld(m, 'mouth', tmp);
       const len = tmp.x + PLAY.halfW + 4;
@@ -365,8 +424,8 @@ export class Boss {
     // damaged: smoke and fire leak from the hull as health drops
     const dmg = 1 - this.hp / this.maxHp;
     if (this.state === 'fight' && Math.random() < dt * dmg * 14) {
-      const z = ZONES[1 + Math.floor(Math.random() * (ZONES.length - 1))];
-      const x = this.x + z[0] * S + (Math.random() - 0.5) * z[2], y = this.y + z[1] * S + (Math.random() - 0.5) * z[2];
+      const z = this.targetsCache[1 + Math.floor(Math.random() * Math.max(1, this.targetsCache.length - 1))] ?? { x: this.x, y: this.y, r: 2 };
+      const x = z.x + (Math.random() - 0.5) * z.r, y = z.y + (Math.random() - 0.5) * z.r;
       g.particles.emit(x, y, 0.8, -2 - Math.random() * 2, 1 + Math.random(), 0.8, 0.5, 0xff8a30, 2.4, Shape.Orb, { grow: 1.2, drag: 1 });
     }
   }

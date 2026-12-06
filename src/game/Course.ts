@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Game } from './Game';
 import { PIECES, PieceDef, Seg, Box, CaveStyle } from '../data/caverns';
 import { caveRock } from '../render/Materials';
+import { instance, ModelInstance } from '../render/Models';
 import { Shape } from '../fx/Sprites';
 import { ARENA, PLAY } from '../render/Stage';
 
@@ -37,7 +38,9 @@ interface Piece {
   /** x range with a back wall (enclosed caves); it curves away into the dark at the ends. */
   bx0: number; bx1: number;
   pace?: { from: number; to: number; release: number; done: boolean; t: number; route: [number, number][] };
-  limpets: { x: number; y: number; dx: number; dy: number; spawned: boolean }[];
+  limpets: { x: number; y: number; dx: number; dy: number; spawned: boolean; hidden: boolean }[];
+  /** Missile power capsule (random, mid-cave). Position resolved to open space when it comes near. */
+  capsule: { x: number; y: number; placed: boolean; taken: boolean; model: ModelInstance | null; t: number } | null;
   gems: { x: number; y: number; taken: boolean; t: number }[];
   /** Rail arc length where this piece's camera stretch starts/ends. */
   s0: number; s1: number;
@@ -96,6 +99,7 @@ export class Course {
   reset() {
     for (const c of this.chunks.values()) this.dropChunk(c);
     this.chunks.clear();
+    for (const p of this.pieces) p.capsule?.model?.root.removeFromParent();
     this.pieces = [];
     this.mode = 'open';
     this.cx = this.cy = 0; this.s = 0; this.vx = SCROLL; this.vy = 0;
@@ -163,6 +167,7 @@ export class Course {
     const keep = this.pieces.filter((p) => p.s0 <= this.s || this.railPoint(p.s0).x < keepTo);
     if (keep.length === this.pieces.length) return;
     const last = keep[keep.length - 1];
+    for (const p of this.pieces) if (!keep.includes(p)) p.capsule?.model?.root.removeFromParent();
     this.pieces = keep;
     this.rail = this.rail.filter((r) => r.s <= last.s1 + 1e-6);
     const end = this.rail[this.rail.length - 1];
@@ -203,7 +208,7 @@ export class Course {
     this.pieces.push({
       def: { name: 'open', len, exitY: 0, zones: [], carves: [], rail: [] }, ox: this.endX, oy: this.endY, flip: 1,
       zones: [], carves: [], blobs: [], x0: this.endX, y0: this.endY - 16, x1: this.endX + len, y1: this.endY + 16,
-      rock: false, quiet: false, bx0: 0, bx1: 0, limpets: [], gems: [], s0, s1: this.rail[this.rail.length - 1].s,
+      rock: false, quiet: false, bx0: 0, bx1: 0, limpets: [], gems: [], capsule: null, s0, s1: this.rail[this.rail.length - 1].s,
     });
     this.endX += len;
   }
@@ -229,11 +234,30 @@ export class Course {
         from: X(def.pace.from), to: X(def.pace.to), release: X(def.pace.release), done: false, t: 0,
         route: (def.route ?? []).map(([x, y]): [number, number] => [X(x), Y(y)]),
       } : undefined,
-      limpets: (def.limpets ?? []).map(([x, y, dx, dy]) => ({ x: X(x), y: Y(y), dx, dy: dy * flip, spawned: false })),
+      limpets: [
+        ...(def.limpets ?? []).map(([x, y, dx, dy]) => ({ x: X(x), y: Y(y), dx, dy: dy * flip, spawned: false, hidden: false })),
+        ...(def.hidden ?? []).map(([x, y, dx, dy]) => ({ x: X(x), y: Y(y), dx, dy: dy * flip, spawned: false, hidden: true })),
+      ],
+      capsule: this.rollCapsule(def, X, Y),
       gems: (def.gems ?? []).map(([x, y]) => ({ x: X(x), y: Y(y), taken: false, t: Math.random() * 6 })),
       s0, s1: this.rail[this.rail.length - 1].s,
     });
     this.endX = X(def.len); this.endY = Y(def.exitY);
+  }
+
+  /**
+   * The missile capsule: a random drop mid-cave. Always in the first real
+   * piece of a cave while the player can still use one; otherwise a coin toss.
+   */
+  private rollCapsule(def: PieceDef, X: (x: number) => number, Y: (y: number) => number): Piece['capsule'] {
+    if (def.name === 'mouth' || def.name === 'exit' || def.quiet || def.pace) return null;
+    const need = this.g.player.missiles < 2;
+    if (!need) return Math.random() < 0.2 ? this.makeCapsule(def, X, Y) : null;
+    return this.caveAdded <= 1 || Math.random() < 0.45 ? this.makeCapsule(def, X, Y) : null;
+  }
+  private makeCapsule(def: PieceDef, X: (x: number) => number, Y: (y: number) => number) {
+    const lx = def.len * (0.35 + Math.random() * 0.3);
+    return { x: X(lx), y: Y(def.exitY * (lx / def.len)), placed: false, taken: false, model: null, t: 0 };
   }
 
   private pushRail(x: number, y: number) {
@@ -331,10 +355,11 @@ export class Course {
 
     this.extend();
     // forget what's far behind
-    while (this.pieces.length > 1 && this.pieces[0].s1 < this.s - 70) this.pieces.shift();
+    while (this.pieces.length > 1 && this.pieces[0].s1 < this.s - 70) this.pieces.shift()!.capsule?.model?.root.removeFromParent();
     this.updateChunks();
     this.spawnFixtures();
     this.updateGems(dt);
+    this.updateCapsules(dt);
   }
 
   /** Where to go next on the way through a held fork (play coords), once the hint is showing. */
@@ -381,7 +406,50 @@ export class Course {
       if (!ok) continue;
       x -= l.dx * 0.25; y -= l.dy * 0.25;
       const n = this.normal(x - this.cx, y - this.cy);
-      this.g.enemies.spawnLimpet(x - this.cx, y - this.cy, n.x, n.y);
+      this.g.enemies.spawnLimpet(x - this.cx, y - this.cy, n.x, n.y, l.hidden);
+    }
+  }
+
+  private updateCapsules(dt: number) {
+    const g = this.g, p = g.player, sp = g.sprites;
+    for (const pc of this.pieces) {
+      const c = pc.capsule;
+      if (!c || c.taken) continue;
+      const px = c.x - this.cx;
+      if (!c.placed) {
+        if (px > PLAY.halfW + 3) continue;
+        // first time near the screen: settle it into open space
+        const y = this.openY(px, c.y - this.cy + (Math.random() - 0.5) * 4, 1.6);
+        if (y === null) { c.taken = true; continue; }
+        c.y = y + this.cy; c.placed = true;
+        c.model = instance('capsule');
+        c.model.root.scale.setScalar(0.85);
+        g.stage.scene.add(c.model.root);
+      }
+      c.t += dt;
+      const py = c.y - this.cy + Math.sin(c.t * 2.2) * 0.3;
+      const r = c.model!.root;
+      r.position.set(px, py, 0.3);
+      r.rotation.set(0.3, c.t * 1.6, Math.sin(c.t * 1.3) * 0.15);
+      const pulse = 0.8 + Math.sin(c.t * 6) * 0.2;
+      sp.push(px, py, 0, 3.0 * pulse, 3.0 * pulse, 0, 1.0, 0.45, 0.12, 0.55, Shape.Orb);
+      sp.push(px, py, 0.2, 3.4, 3.4, c.t, 1.6, 0.8, 0.25, 0.5 * pulse, Shape.Ring);
+      if (p.alive && Math.hypot(p.x - px, p.y - py) < p.grabR + 0.9) {
+        c.taken = true;
+        r.removeFromParent();
+        if (p.missiles < 2) {
+          p.missiles++;
+          g.hud.rewardCallout(p.x, p.y + 1.6, p.missiles >= 2 ? 'TWIN' : 'MISSILE', p.missiles >= 2 ? 'CEILING MISSILES' : 'FLOOR MISSILES', 0xff9a40);
+        } else {
+          g.addScore(1000, px, py);
+        }
+        g.audio.powerUp();
+        g.particles.burst(px, py, 0xffa040, 30, 12, 0.28, 0.55);
+        g.rings.push({ x: px, y: py, t: 0, dur: 0.5, size: 6, color: 0xff9a40 });
+      } else if (px < -PLAY.halfW - 4) {
+        c.taken = true;
+        r.removeFromParent();
+      }
     }
   }
 

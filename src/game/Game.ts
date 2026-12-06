@@ -17,6 +17,7 @@ import { Tokens } from './Tokens';
 import { Director } from './Director';
 import { WordPlanner } from './WordPlanner';
 import { Course } from './Course';
+import { Missiles } from './Missiles';
 import { SECTORS } from '../data/sectors';
 import { RewardDef } from '../data/rewards';
 import { instance, ModelInstance, socketWorld } from '../render/Models';
@@ -49,6 +50,7 @@ export class Game {
   tokens: Tokens;
   director: Director;
   course: Course;
+  missiles: Missiles;
   planner = new WordPlanner();
   rings: Ring[] = [];
 
@@ -80,6 +82,7 @@ export class Game {
     this.tokens = new Tokens(this);
     this.director = new Director(this);
     this.course = new Course(this);
+    this.missiles = new Missiles(this);
     this.field.onMissed = (slot) => this.director.missedGroup(slot);
     // dev: ?sector=2 starts in that sector (for testing its look)
     const sn = Number(new URLSearchParams(location.search).get('sector'));
@@ -131,6 +134,7 @@ export class Game {
     this.enemies.update(dt);
     this.boss.update(dt);
     this.weapons.update(dt);
+    this.missiles.update(dt);
     this.shots.update(dt);
     this.tokens.update(dt);
     this.updateWingmen(dt);
@@ -226,6 +230,7 @@ export class Game {
     this.particles.shift(dx, dy);
     for (const r of this.rings) { r.x += dx; r.y += dy; }
     this.trail.shift(dx, dy);
+    this.missiles.shift(dx, dy);
   }
 
   // ------------------------------------------------------------ events
@@ -329,6 +334,7 @@ export class Game {
     this.field.clear();
     this.enemies.clear();
     this.shots.list = [];
+    this.missiles.clear();
     this.tokens.clear();
     this.boss.reset();
     this.hud.bossBar(false);

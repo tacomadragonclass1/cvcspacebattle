@@ -9,6 +9,8 @@ export interface Shot {
   team: 'player' | 'enemy';
   kind: ShotKind;
   x: number; y: number; vx: number; vy: number;
+  /** Gravity (falling shots, e.g. the Choir's pipe rain). */
+  ay?: number;
   r: number; dmg: number;
   life?: number;
   pierce?: number;
@@ -51,6 +53,7 @@ export class Shots {
     for (let i = this.list.length - 1; i >= 0; i--) {
       const s = this.list[i];
       s.age! += dt;
+      if (s.ay) s.vy += s.ay * dt;
       s.x += s.vx * dt; s.y += s.vy * dt;
       let dead = (s.life! -= dt) <= 0 || s.x > PLAY.halfW + 4 || s.x < -PLAY.halfW - 4 || Math.abs(s.y) > ARENA.halfH + 3;
       // rock stops every shot (a small spark where it hits)

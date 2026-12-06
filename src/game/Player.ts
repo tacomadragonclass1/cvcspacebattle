@@ -27,6 +27,8 @@ export class Player {
   barrier = 0;
   /** Overcharge power-up (faster, stronger bolts). Kept until the ship is lost. */
   overcharge = 0;
+  /** Missile tier from capsules: 0 none, 1 floor missiles, 2 floor + ceiling. Kept until the ship is lost. */
+  missiles = 0;
   alive = true;
   respawnT = 0;
   /** >0 while a new ship is flying in from the left (no control, can't be hurt). */
@@ -111,7 +113,7 @@ export class Player {
     this.alive = false;
     this.lives--;
     // power-ups go down with the ship (wingmen fly on)
-    this.overcharge = 0; this.barrier = 0;
+    this.overcharge = 0; this.barrier = 0; this.missiles = 0;
     g.multiplier = 1;
     this.model.root.visible = false;
     g.slowmo(0.3, 0.7);

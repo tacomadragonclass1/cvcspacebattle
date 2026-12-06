@@ -187,6 +187,16 @@ export class Audio {
     [1046.5, 1318.5, 1568, 2093].forEach((f, i) => this.tone('sine', f, f, 0.3, 0.09, i * 0.05));
   }
 
+  missile() {
+    this.noise(0.22, 0.07, 2400, 500, 1.2, 0, 'bandpass');
+    this.tone('triangle', 420, 180, 0.16, 0.035);
+  }
+
+  /** Power capsule: a bright rising arpeggio. */
+  powerUp() {
+    [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => this.tone('square', f, f, 0.12, 0.05, i * 0.07));
+  }
+
   reward() {
     [392, 523.25, 659.25].forEach((f) => this.tone('triangle', f, f * 1.002, 0.6, 0.08));
   }
