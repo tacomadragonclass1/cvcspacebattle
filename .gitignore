@@ -3,3 +3,5 @@ dist
 *.blend1
 art/voice/raw/
 art/voice/tossed/
+__pycache__/
+*.pyc
