@@ -5,6 +5,7 @@ import { caveRock } from '../render/Materials';
 import { instance, ModelInstance } from '../render/Models';
 import { Shape } from '../fx/Sprites';
 import { ARENA, PLAY } from '../render/Stage';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 /**
  * The course: where the camera goes, and the cavern rock along the way.
@@ -44,6 +45,8 @@ interface Piece {
   gems: { x: number; y: number; taken: boolean; t: number }[];
   /** Rail arc length where this piece's camera stretch starts/ends. */
   s0: number; s1: number;
+  /** Out-of-focus rock silhouettes close to the camera (scenery only). */
+  fg: THREE.Mesh[];
 }
 
 interface Chunk { mesh: THREE.Mesh | null; back: THREE.Mesh | null }
@@ -70,6 +73,63 @@ function capsule(px: number, py: number, s: Seg) {
   return Math.sqrt(qx * qx + qy * qy) - (s[4] + (s[5] - s[4]) * t);
 }
 
+/**
+ * Stalactites and stalagmites along a piece's tunnels. They're real rock (part
+ * of the same field), so they collide exactly as they look. Ceiling ones are
+ * longer than floor ones; narrow passages, shafts and steep tunnels get none.
+ */
+function spikesFor(def: PieceDef): Seg[] {
+  if (def.quiet || def.name === 'exit') return [];
+  const out: Seg[] = [];
+  for (const c of def.carves) {
+    const [ax, ay, bx, by, ra, rb] = c;
+    const dx = bx - ax, dy = by - ay, L = Math.hypot(dx, dy);
+    if (L < 6 || Math.abs(dy) > Math.abs(dx) * 0.4 || Math.min(ra, rb) < 5) continue;
+    for (let d = 2 + Math.random() * 3; d < L - 2; d += 3.2 + Math.random() * 3.6) {
+      const t = d / L, x = ax + dx * t, cy = ay + dy * t, r = ra + (rb - ra) * t;
+      const roll = Math.random();
+      if (roll < 0.5) {                                 // hanging from the ceiling
+        const len = 1.4 + Math.random() * 1.6;
+        out.push([x + (Math.random() - 0.5), cy + r + 1.6, x, cy + r - len, 0.75 + Math.random() * 0.4, 0.1]);
+      } else if (roll < 0.8) {                          // rising from the floor
+        const len = 0.9 + Math.random() * 1.1;
+        out.push([x + (Math.random() - 0.5), cy - r - 1.6, x, cy - r + len, 0.8 + Math.random() * 0.4, 0.14]);
+      }
+    }
+  }
+  return out;
+}
+
+/** A small cluster of jagged rock spikes (a few variants, reused). Points +Y; flipped for the ceiling. */
+const fgVariants: THREE.BufferGeometry[] = [];
+function fgGeometry() {
+  if (fgVariants.length < 5) {
+    const parts: THREE.BufferGeometry[] = [];
+    const n = 2 + Math.floor(Math.random() * 3);
+    for (let i = 0; i < n; i++) {
+      const h = 3.5 + Math.random() * 3.5, r = 0.9 + Math.random() * 0.9;
+      const g = new THREE.ConeGeometry(r, h, 7, 5, false);
+      const pa = g.getAttribute('position') as THREE.BufferAttribute;
+      for (let v = 0; v < pa.count; v++) {
+        const x = pa.getX(v), y = pa.getY(v), z = pa.getZ(v);
+        const j = 1 + (vnoise(x * 2.1 + i * 7, y * 1.3 + z * 2.1) - 0.5) * 0.7;
+        pa.setXYZ(v, x * j, y, z * j);
+      }
+      g.translate((i - (n - 1) / 2) * 1.5 + (Math.random() - 0.5), h / 2 - 1.5 - Math.random() * 1.2, (Math.random() - 0.5) * 1.5);
+      g.rotateZ((Math.random() - 0.5) * 0.35);
+      parts.push(g.toNonIndexed());
+    }
+    const g = mergeGeometries(parts)!;
+    g.computeVertexNormals();
+    const cnt = g.getAttribute('position').count;
+    g.setAttribute('aLip', new THREE.Float32BufferAttribute(new Float32Array(cnt), 1));
+    g.setAttribute('aIn', new THREE.Float32BufferAttribute(new Float32Array(cnt).fill(0.35), 1));
+    fgVariants.push(g);
+    return g;
+  }
+  return fgVariants[Math.floor(Math.random() * fgVariants.length)];
+}
+
 export class Course {
   /** Camera position in the world. */
   cx = 0; cy = 0;
@@ -88,6 +148,7 @@ export class Course {
   private group = new THREE.Group();
   private mat: THREE.Material | null = null;
   private backMat: THREE.Material | null = null;
+  private fgMat: THREE.Material | null = null;
   private endX = 0; private endY = 0;
 
   constructor(private g: Game) {
@@ -95,11 +156,16 @@ export class Course {
     this.reset();
   }
 
+  private dropPiece(p: Piece) {
+    p.capsule?.model?.root.removeFromParent();
+    for (const m of p.fg) m.removeFromParent();
+  }
+
   /** Back to open space at the world origin (new sector / continue). */
   reset() {
     for (const c of this.chunks.values()) this.dropChunk(c);
     this.chunks.clear();
-    for (const p of this.pieces) p.capsule?.model?.root.removeFromParent();
+    for (const p of this.pieces) this.dropPiece(p);
     this.pieces = [];
     this.mode = 'open';
     this.cx = this.cy = 0; this.s = 0; this.vx = SCROLL; this.vy = 0;
@@ -113,8 +179,11 @@ export class Course {
   setStyle(style: CaveStyle) {
     this.style = style;
     this.mat?.dispose(); this.backMat?.dispose();
-    this.mat = caveRock(style.rock, style.glow);
-    this.backMat = caveRock(style.rock, style.glow, true);
+    const fog = this.g.sector.fog;
+    this.mat = caveRock(style.rock, style.glow, false, fog);
+    this.backMat = caveRock(style.rock, style.glow, true, fog);
+    this.fgMat?.dispose();
+    this.fgMat = caveRock(style.rock, style.glow, false, fog, true);
   }
 
   /** Letters are being collected: head into the caves. */
@@ -208,7 +277,7 @@ export class Course {
     this.pieces.push({
       def: { name: 'open', len, exitY: 0, zones: [], carves: [], rail: [] }, ox: this.endX, oy: this.endY, flip: 1,
       zones: [], carves: [], blobs: [], x0: this.endX, y0: this.endY - 16, x1: this.endX + len, y1: this.endY + 16,
-      rock: false, quiet: false, bx0: 0, bx1: 0, limpets: [], gems: [], capsule: null, s0, s1: this.rail[this.rail.length - 1].s,
+      rock: false, quiet: false, bx0: 0, bx1: 0, limpets: [], gems: [], capsule: null, s0, s1: this.rail[this.rail.length - 1].s, fg: [],
     });
     this.endX += len;
   }
@@ -227,7 +296,7 @@ export class Course {
     const s0 = this.rail[this.rail.length - 1].s;
     for (const [rx, ry] of def.rail.slice(1)) this.pushRail(X(rx), Y(ry));
     this.pieces.push({
-      def, ox, oy, flip, zones, carves: def.carves.map(seg), blobs: (def.blobs ?? []).map(seg),
+      def, ox, oy, flip, zones, carves: def.carves.map(seg), blobs: [...(def.blobs ?? []), ...spikesFor(def)].map(seg),
       x0: x0 - 2, y0: y0 - 2, x1: x1 + 2, y1: y1 + 2, rock: true, quiet: !!def.quiet,
       bx0: def.name === 'mouth' ? X(12) : x0, bx1: def.name === 'exit' ? X(22) : x1,
       pace: def.pace ? {
@@ -241,9 +310,40 @@ export class Course {
       ],
       capsule: this.rollCapsule(def, X, Y),
       gems: (def.gems ?? []).map(([x, y]) => ({ x: X(x), y: Y(y), taken: false, t: Math.random() * 6 })),
-      s0, s1: this.rail[this.rail.length - 1].s,
+      s0, s1: this.rail[this.rail.length - 1].s, fg: [],
     });
     this.endX = X(def.len); this.endY = Y(def.exitY);
+    this.placeForeground(this.pieces[this.pieces.length - 1]);
+  }
+
+  /**
+   * Foreground: dark, out-of-focus rock close to the camera along the top and
+   * bottom of the frame. Being nearer, it slides past faster than the cave
+   * (parallax), which is what gives the tunnels depth. It's only ever placed
+   * where it overlaps rock on screen, never across open tunnel.
+   */
+  private placeForeground(p: Piece) {
+    if (!p.rock || p.quiet || !this.fgMat) return;
+    const Z = 9, k = 46 / (46 - Z);                    // how much bigger/further out it appears
+    for (let lx = 4 + Math.random() * 5; lx < p.def.len - 2; lx += 7 + Math.random() * 7) {
+      const x = p.ox + lx, ry = p.oy + p.def.exitY * p.flip * (lx / p.def.len);
+      const side = Math.random() < 0.55 ? 1 : -1;
+      const off = 6.6 + Math.random() * 1.6;          // from the rail, in its own (near) plane
+      const appY = ry + side * off * k;                // where it appears on the play plane
+      let ok = true;
+      for (const dx of [-4, 0, 4]) if (this.solidW(x + dx, appY) < 1 || this.solidW(x + dx, appY - side * 1.6) < 0.2) ok = false;
+      if (!ok) continue;
+      const geo = fgGeometry();
+      if (!geo.boundingBox) geo.computeBoundingBox();
+      const sc = 0.85 + Math.random() * 0.5;
+      const m = new THREE.Mesh(geo, this.fgMat);
+      // the spike TIPS sit at `off` (checked above to be over rock on screen); the rest runs off-frame
+      m.position.set(x, ry + side * (off + geo.boundingBox!.max.y * sc), Z);
+      m.rotation.set(0, Math.random() * 6.28, side > 0 ? Math.PI : 0);
+      m.scale.setScalar(sc);
+      this.group.add(m);
+      p.fg.push(m);
+    }
   }
 
   /**
@@ -367,7 +467,7 @@ export class Course {
 
     this.extend();
     // forget what's far behind
-    while (this.pieces.length > 1 && this.pieces[0].s1 < this.s - 70) this.pieces.shift()!.capsule?.model?.root.removeFromParent();
+    while (this.pieces.length > 1 && this.pieces[0].s1 < this.s - 70) this.dropPiece(this.pieces.shift()!);
     this.updateChunks();
     this.spawnFixtures();
     this.updateGems(dt);
@@ -550,12 +650,16 @@ export class Course {
     const pos: number[] = [];
     const nrm: number[] = [];
     const lipA: number[] = [];        // 1 on the collision edge, 0 elsewhere (drives the glowing lip)
+    const inA: number[] = [];         // 0 at the tunnel edge .. 1 deep in the rock mass (the bulk recedes)
     if (anyIn) {
       // the face of the rock: rises from the lip into big lumps with smaller knobs on them
       const zOf = (x: number, y: number, s: number) => s <= 0 ? 0
         : Z_TOP * THREE.MathUtils.smoothstep(s, 0, 3.4)
           + (vnoise(x * 0.28 + 3, y * 0.28) * 2.6 + vnoise(x * 0.9 + 11, y * 0.9) * 0.8) * Math.min(1, s / 2.5);
-      // walls lean in toward the open side as they go deeper (a canyon, not a cookie-cutter)
+      // Walls UNDERCUT: they slope back into the rock as they go deeper. In perspective a
+      // deeper point drifts toward the screen centre, so a straight or out-leaning wall
+      // shows as a band of "rock" past the real edge (the glowing edge line then looked
+      // like it ran through solid rock). Undercut, the edge you see is the edge you hit.
       const lean = new Map<string, [number, number]>();
       const leanAt = (x: number, y: number): [number, number] => {
         const key = `${x.toFixed(3)},${y.toFixed(3)}`;
@@ -572,7 +676,8 @@ export class Course {
       };
       // smooth cap normals from the slope of the rock face (flat facets looked pixelated)
       const capN = (x: number, y: number, edge: boolean): [number, number, number] => {
-        if (edge) { const l = leanAt(x, y); const d = Math.hypot(l[0], l[1]) || 1; return [-l[0] / d * 0.8, -l[1] / d * 0.8, 0.6]; }
+        // the lip rounds over from the face (toward the camera) into the wall (toward the tunnel)
+        if (edge) { const l = leanAt(x, y); const d = Math.hypot(l[0], l[1]) || 1; return [l[0] / d * 0.72, l[1] / d * 0.72, 0.69]; }
         const h = 0.18;
         const zx = zOf(x + h, y, this.solidW(x + h, y)) - zOf(x - h, y, this.solidW(x - h, y));
         const zy = zOf(x, y + h, this.solidW(x, y + h)) - zOf(x, y - h, this.solidW(x, y - h));
@@ -586,7 +691,8 @@ export class Course {
         if (!n) { n = capN(q.x, q.y, q.edge); nCache.set(k, n); }
         return n;
       };
-      const poly: { x: number; y: number; z: number; edge: boolean }[] = [];
+      const poly: { x: number; y: number; z: number; edge: boolean; s: number }[] = [];
+      const inOf = (q: { s: number }) => Math.min(1, Math.max(0, (q.s - 0.8) / 5));
       for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
         const cs = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]];
         const vals = cs.map(([a, b]) => v[b * W + a]);
@@ -596,11 +702,11 @@ export class Course {
           const [a, b] = cs[k], [a2, b2] = cs[(k + 1) % 4];
           const va = vals[k], vb = vals[(k + 1) % 4];
           const xa = x0 + a * step, ya = y0 + b * step;
-          if (va > 0) poly.push({ x: xa, y: ya, z: zOf(xa, ya, va), edge: false });
+          if (va > 0) poly.push({ x: xa, y: ya, z: zOf(xa, ya, va), edge: false, s: va });
           if ((va > 0) !== (vb > 0)) {
             const t = va / (va - vb);
             const xe = xa + (x0 + a2 * step - xa) * t, ye = ya + (y0 + b2 * step - ya) * t;
-            poly.push({ x: xe, y: ye, z: 0, edge: true });
+            poly.push({ x: xe, y: ye, z: 0, edge: true, s: 0 });
           }
         }
         for (let k = 1; k < poly.length - 1; k++) {
@@ -608,6 +714,7 @@ export class Course {
           pos.push(A.x, A.y, A.z, B.x, B.y, B.z, C.x, C.y, C.z);
           nrm.push(...nAt(A), ...nAt(B), ...nAt(C));
           lipA.push(+A.edge, +B.edge, +C.edge);
+          inA.push(inOf(A), inOf(B), inOf(C));
         }
         // walls down into the depth along the contour
         for (let k = 0; k < poly.length; k++) {
@@ -615,20 +722,25 @@ export class Course {
           if (!A.edge || !B.edge) continue;
           const la = leanAt(A.x, A.y), lb = leanAt(B.x, B.y);
           // three rings: lip, middle (leaning in), floor (leaning in further)
-          const ring = [[0, 0], [-0.45, 0.12], [-2.8, 0.85], [Z_BACK, 1.7]] as const;
+          const ring = [[0, 0], [-0.45, -0.18], [-2.8, -1.0], [Z_BACK, -2.4]] as const;
           for (let r = 0; r < 3; r++) {
             const [z0, k0] = ring[r], [z1, k1] = ring[r + 1];
             const a0x = A.x + la[0] * k0, a0y = A.y + la[1] * k0, b0x = B.x + lb[0] * k0, b0y = B.y + lb[1] * k0;
             const a1x = A.x + la[0] * k1, a1y = A.y + la[1] * k1, b1x = B.x + lb[0] * k1, b1y = B.y + lb[1] * k1;
             pos.push(a0x, a0y, z0, a1x, a1y, z1, b0x, b0y, z0);
             pos.push(b0x, b0y, z0, a1x, a1y, z1, b1x, b1y, z1);
-            // walls: one normal per quad, pointing out into the tunnel
-            const ex = b0x - a0x, ey = b0y - a0y, fx = a1x - a0x, fy = a1y - a0y, fz = z1 - z0;
-            let nx = ey * fz, ny = -ex * fz, nz = ex * fy - ey * fx;
-            const nd = Math.hypot(nx, ny, nz) || 1; nx /= nd; ny /= nd; nz /= nd;
-            for (let q = 0; q < 6; q++) nrm.push(nx, ny, nz);
+            // walls: smooth per-vertex normals (out into the tunnel, tipping toward the camera
+            // near the lip), so the canyon reads as rock, not as flat slabs
+            const tilt = [0.69, 0.42, 0.22, 0.12];
+            const wn = (l: [number, number], ring: number) => {
+              const d = Math.hypot(l[0], l[1]) || 1, t = tilt[ring], h = Math.sqrt(1 - t * t);
+              return [l[0] / d * h, l[1] / d * h, t];
+            };
+            const na0 = wn(la, r), na1 = wn(la, r + 1), nb0 = wn(lb, r), nb1 = wn(lb, r + 1);
+            nrm.push(...na0, ...na1, ...nb0, ...nb0, ...na1, ...nb1);
             const l0 = r === 0 ? 1 : 0;
             lipA.push(l0, 0, l0, l0, 0, 0);
+            for (let q = 0; q < 6; q++) inA.push(0);
           }
         }
       }
@@ -638,6 +750,7 @@ export class Course {
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
       geo.setAttribute('aLip', new THREE.Float32BufferAttribute(lipA, 1));
+      geo.setAttribute('aIn', new THREE.Float32BufferAttribute(inA, 1));
       geo.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
       geo.computeBoundingSphere();
       mesh = new THREE.Mesh(geo, this.mat!);
@@ -666,6 +779,8 @@ export class Course {
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.Float32BufferAttribute(bp, 3));
       geo.setAttribute('normal', new THREE.Float32BufferAttribute(bn, 3));
+      geo.setAttribute('aLip', new THREE.Float32BufferAttribute(new Float32Array(bp.length / 3), 1));
+      geo.setAttribute('aIn', new THREE.Float32BufferAttribute(new Float32Array(bp.length / 3).fill(0.3), 1));
       geo.computeBoundingSphere();
       back = new THREE.Mesh(geo, this.backMat!);
       this.group.add(back);

@@ -226,39 +226,114 @@ export function baseName(name: string) { return name.replace(/\.\d+$/, ''); }
  * glowing LIP where the rock meets the flight plane (z ≈ 0): the lip is the
  * collision edge, so you can always read exactly where the wall is.
  */
-export function caveRock(rock: number, glow: number, back = false) {
+/**
+ * Cave rock. Everything about the surface is procedural and shared by the
+ * rock face, the canyon walls, the back wall and the foreground silhouettes,
+ * so it all reads as one material:
+ *
+ *  - fractured plates: a cellular (Voronoi) crack network, bump-mapped so the
+ *    cracks catch the light, with fine grain on top
+ *  - layered strata, warped, a little lighter/darker per band
+ *  - depth: the deeper a surface sits (walls going back, the back wall) the
+ *    more it sinks into the sector's fog colour
+ *  - mass: the rock face darkens with distance from the tunnel edge (aIn), so
+ *    the edges you can hit read clearly and the bulk recedes instead of
+ *    filling the screen with a bright slab
+ *  - glow: only a soft rim right on the collision edge, plus rare
+ *    bioluminescent nodules in the plates near it. (Thin glowing isolines
+ *    used to wander across everything and read as stray lines in space.)
+ */
+export function caveRock(rock: number, glow: number, back = false, fog = 0x0e1236, fg = false) {
   const m = new THREE.MeshStandardMaterial({
-    color: new THREE.Color(rock).multiplyScalar(back ? 0.45 : 1), roughness: 0.86, metalness: 0.04, flatShading: false,
-    envMapIntensity: 0.5,
+    color: new THREE.Color(rock).multiplyScalar(back ? 0.6 : fg ? 0.35 : 1), roughness: 0.9, metalness: 0.02,
+    envMapIntensity: 0.35,
   });
   const uGlow = { value: new THREE.Color(glow) };
+  const uFog = { value: new THREE.Color(fog) };
   m.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = plasmaTime;
     shader.uniforms.uGlow = uGlow;
+    shader.uniforms.uFog = uFog;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vRockPos;${back ? '' : '\nattribute float aLip; varying float vLip;'}`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvRockPos = position;${back ? '' : '\nvLip = aLip;'}`);
+      .replace('#include <common>', `#include <common>
+        varying vec3 vRockPos; attribute float aLip; attribute float aIn; varying float vLip; varying float vIn;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vRockPos = (modelMatrix * vec4(position, 1.0)).xyz - vec3(modelMatrix[3].xy, 0.0); vLip = aLip; vIn = aIn;`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
-        varying vec3 vRockPos; uniform float uTime; uniform vec3 uGlow;${back ? '' : ' varying float vLip;'}
-        float rh(vec3 p) { return fract(sin(dot(p, vec3(12.9, 78.2, 37.7))) * 43758.5); }
-        float rn(vec3 p) {
-          vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-          return mix(mix(mix(rh(i), rh(i + vec3(1,0,0)), f.x), mix(rh(i + vec3(0,1,0)), rh(i + vec3(1,1,0)), f.x), f.y),
-                     mix(mix(rh(i + vec3(0,0,1)), rh(i + vec3(1,0,1)), f.x), mix(rh(i + vec3(0,1,1)), rh(i + vec3(1,1,1)), f.x), f.y), f.z);
+        varying vec3 vRockPos; varying float vLip; varying float vIn;
+        uniform float uTime; uniform vec3 uGlow; uniform vec3 uFog;
+        float rh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        vec2 rh2(vec2 p) { return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
+        float rn(vec2 p) {
+          vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(rh(i), rh(i + vec2(1, 0)), f.x), mix(rh(i + vec2(0, 1)), rh(i + vec2(1, 1)), f.x), f.y);
+        }
+        // cellular: x = edge distance (F2 - F1), y = cell id hash, z = distance to the cell centre
+        vec3 cells(vec2 p) {
+          vec2 i = floor(p), f = fract(p);
+          float d1 = 8.0, d2 = 8.0; vec2 id = vec2(0.0);
+          for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+            vec2 g = vec2(float(x), float(y));
+            vec2 o = rh2(i + g) * 0.85 + 0.075;
+            float d = length(g + o - f);
+            if (d < d1) { d2 = d1; d1 = d; id = i + g; } else if (d < d2) { d2 = d; }
+          }
+          return vec3(d2 - d1, rh(id), d1);
+        }
+        // the plates are laid out on the face (xy) and run down the walls (z)
+        // warped, so the plates are irregular slabs rather than tiles
+        vec2 rockUV() {
+          vec2 p = vRockPos.xy + vec2(vRockPos.z * 0.6, -vRockPos.z * 0.35);
+          p += (vec2(rn(p * 0.23), rn(p * 0.23 + 17.0)) - 0.5) * 2.6;
+          return p * vec2(0.36, 0.5);
+        }
+        float rockH(out vec3 c) {
+          vec2 uv = rockUV();
+          c = cells(uv);
+          vec3 f = cells(uv * 2.7 + 5.0);                                  // fine fractures inside the plates
+          float show = smoothstep(0.35, 0.65, rn(uv * 0.7 + 9.0));          // not every border is a crack
+          // crack widths never go below about a pixel and a half (else they alias into dotted lines)
+          float wc = max(0.05, fwidth(c.x) * 1.5), wf = max(0.04, fwidth(f.x) * 1.5);
+          float crack = 1.0 - (1.0 - smoothstep(0.0, wc, c.x)) * (0.55 + 0.45 * show);
+          // fine fractures fade out where they'd be smaller than a few pixels
+          float fineK = 0.35 * show * (1.0 - smoothstep(0.08, 0.2, fwidth(f.x)));
+          float fine = 1.0 - (1.0 - smoothstep(0.0, wf, f.x)) * fineK;
+          float grain = rn(vRockPos.xy * 2.3 + vRockPos.z) * 0.6 + rn(vRockPos.xy * 5.1 - vRockPos.z) * 0.2;
+          return crack * fine * (0.55 + c.y * 0.3) + grain * 0.2;
+        }
+        vec3 rockBump(vec3 pos, vec3 n, float h, float k) {
+          vec3 sx = dFdx(pos), sy = dFdy(pos);
+          vec3 r1 = cross(sy, n), r2 = cross(n, sx);
+          float det = dot(sx, r1);
+          vec3 grad = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2) * k;
+          return normalize(abs(det) * n - grad);
         }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-        float mott = rn(vRockPos * 0.55) * 0.6 + rn(vRockPos * 1.7) * 0.3 + rn(vRockPos * 4.3) * 0.1;
-        float strata = 0.5 + 0.5 * sin(vRockPos.y * 1.25 + mott * 5.0);
-        diffuseColor.rgb *= (0.6 + mott * 0.65) * (0.85 + strata * 0.22);`)
+        vec3 rc; float rockHt = rockH(rc);
+        float deep = clamp((0.5 - vRockPos.z) / 9.0, 0.0, 1.0);
+        rc.x = mix(rc.x, 1.0, deep * 0.8);              // cracks fade with depth: the back wall stays calm
+        rockHt = mix(rockHt, 0.6, deep * 0.8);
+        float band = rn(vec2(vRockPos.y * 0.9 + rn(vRockPos.xy * 0.15) * 3.0, 3.7));
+        float tone = 0.72 + rc.y * 0.22 + band * 0.18 + rn(vRockPos.xy * 0.4) * 0.18;
+        diffuseColor.rgb *= tone * mix(0.55, 1.0, smoothstep(0.0, max(0.07, fwidth(rc.x) * 1.5), rc.x));   // dark cracks
+        diffuseColor.rgb *= mix(1.0, 0.42, smoothstep(0.0, 1.0, vIn));             // the bulk recedes`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        normal = rockBump(-vViewPosition, normal, rockHt, 1.1);`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        float pulse = 0.75 + 0.25 * sin(uTime * 1.6 + vRockPos.x * 0.35 + vRockPos.y * 0.2);
-        ${back ? '' : `float lip = smoothstep(0.35, 1.0, vLip);
-        totalEmissiveRadiance += uGlow * lip * 0.7 * pulse;`}
-        float v = rn(vRockPos * 0.31 + vec3(7.1, 3.3, 1.7));
-        float vein = (1.0 - smoothstep(0.0, 0.012, abs(v - 0.5))) * smoothstep(0.62, 0.8, rn(vRockPos * 0.11 + 3.0));
-        totalEmissiveRadiance += uGlow * vein * ${back ? '0.6' : '1.3'} * pulse;`);
+        float pulse = 0.8 + 0.2 * sin(uTime * 1.6 + vRockPos.x * 0.35 + vRockPos.y * 0.2);
+        totalEmissiveRadiance += uGlow * smoothstep(0.55, 1.0, vLip) * 0.45 * pulse;
+        // bioluminescent nodules: a few plates near the edge glow softly at their centre
+        float near = 1.0 - smoothstep(0.05, 0.4, vIn);
+        float nod = step(0.93, rc.y) * (1.0 - smoothstep(0.04, 0.11, rc.z)) * near * step(-1.0, vRockPos.z);
+        totalEmissiveRadiance += uGlow * nod * 1.4 * (0.6 + 0.4 * sin(uTime * 2.3 + rc.y * 40.0));`)
+      .replace('#include <tonemapping_fragment>', `
+        // depth: deeper surfaces and the far bulk sink into the sector's fog
+        float sink = clamp((0.5 - vRockPos.z) / 9.0, 0.0, 1.0);
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, uFog * 0.7, clamp(sink * 0.85 + vIn * 0.25, 0.0, 0.92));
+        #include <tonemapping_fragment>`);
   };
-  m.customProgramCacheKey = () => (back ? 'cave-rock-back' : 'cave-rock');
+  m.customProgramCacheKey = () => 'cave-rock-v2';
   return m;
 }
+
