@@ -60,6 +60,8 @@ export class Game {
   multiplierT = 0;
   loop = 0;
   sectorIndex = 0;
+  /** Where a full restart goes back to (honours the ?sector= testing flag). */
+  private startSector = 0;
   paused = false;
   private slowT = 0;
   private slowK = 1;
@@ -87,6 +89,7 @@ export class Game {
     // dev: ?sector=2 starts in that sector (for testing its look)
     const sn = Number(new URLSearchParams(location.search).get('sector'));
     if (sn >= 1 && sn <= SECTORS.length) this.sectorIndex = sn - 1;
+    this.startSector = this.sectorIndex;
     this.applySector(this.sector, 'A');
   }
 
@@ -110,9 +113,11 @@ export class Game {
     // Poll first: gamepad presses must register even while paused, and land in
     // the same frame (endFrame clears `pressed` after the last substep).
     this.input.poll();
-    if (this.input.hit('Escape') || this.input.hit('KeyP') || this.input.hit('GamepadPause')) this.togglePause();
+    const over = this.director.phase === 'gameover';
+    if (this.input.hit('Escape') || this.input.hit('KeyP') || (!over && this.input.hit('GamepadStart'))) this.togglePause();
     if (this.input.hit('KeyM')) this.audio.toggleMute();
-    if (this.director.phase === 'gameover' && (this.input.hit('Space') || this.input.hit('GamepadStart'))) this.director.continueGame();
+    if (over && this.input.hit('Space')) this.director.continueGame();
+    if (over && this.input.hit('GamepadStart')) this.restart();
     if (this.paused) return;
 
     if (this.slowT > 0) this.slowT -= rawDt;
@@ -332,6 +337,21 @@ export class Game {
   finishSectorSwap() {
     this.backdrop.setSector(this.sector, 'A');
     this.backdrop.setSkyMix(0);
+  }
+
+  /** Pad Menu at game over: a brand-new run. Score, multiplier, loop and sector all go
+   *  back to the start; keyboard Space still only continues (keeps score and sector). */
+  restart() {
+    this.paused = false;
+    this.hud.pause(false);
+    this.score = 0;
+    this.multiplier = 1;
+    this.multiplierT = 0;
+    this.loop = 0;
+    this.sectorIndex = this.startSector;
+    this.applySector(this.sector, 'A');
+    this.backdrop.setSkyMix(0);
+    this.director.continueGame();
   }
 
   /** Clear the field for a fresh word cycle (keeps score, lives, sector). */

@@ -47,8 +47,8 @@ export class Hud {
       </div>
       <div class="banner hidden"><div class="b1"></div><div class="b2"></div></div>
       <div class="center"></div>
-      <div class="pause hidden"><div>PAUSED</div><small>Esc or View to resume · M to mute</small></div>
-      <div class="over hidden"><div>GAME OVER</div><small>press SPACE or Start to continue</small></div>
+      <div class="pause hidden"><div>PAUSED</div><small>Esc or Menu to resume · M to mute</small></div>
+      <div class="over hidden"><div>GAME OVER</div><small>SPACE to continue · Menu to restart</small></div>
       <div class="floats"></div>`;
     const q = (s: string) => root.querySelector(s) as HTMLElement;
     this.scoreEl = q('.score .val'); this.multEl = q('.score .mult');

@@ -1,4 +1,4 @@
-/** Keyboard + gamepad: stick/d-pad fly, A fires, View/Back pauses, Start restarts a dead-ended run. */
+/** Keyboard + gamepad: stick/d-pad fly, A fires, Menu/Start pauses (and restarts a dead-ended run). */
 export class Input {
   private keys = new Set<string>();
   private pressed = new Set<string>();
@@ -36,10 +36,9 @@ export class Input {
       const b = (i: number) => pad.buttons[i]?.pressed;
       if (b(15)) x = 1; if (b(14)) x = -1; if (b(12)) y = 1; if (b(13)) y = -1;
       if (b(0)) fire = true;
-      // Standard Xbox layout: 8 = View/Back (pause), 9 = Start/Menu (restart a dead run).
+      // Standard Xbox layout: 9 = Menu/Start. Game decides what it does (pause during
+      // play, full restart at game over). 8 = View/Back is unused for now.
       // Latched so each physical press fires once, like a key press.
-      if (b(8) && !this.padView) this.pressed.add('GamepadPause');
-      this.padView = !!b(8);
       if (b(9) && !this.padStart) this.pressed.add('GamepadStart');
       this.padStart = !!b(9);
     }
@@ -48,7 +47,6 @@ export class Input {
     this.moveX = x; this.moveY = y; this.fire = fire;
   }
   private padStart = false;
-  private padView = false;
 
   endFrame() { this.pressed.clear(); }
 }
