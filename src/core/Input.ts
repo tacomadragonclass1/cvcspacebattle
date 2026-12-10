@@ -1,4 +1,4 @@
-/** Keyboard + gamepad (left stick / d-pad), merged into one move vector. */
+/** Keyboard + gamepad: stick/d-pad fly, A fires, View/Back pauses, Start restarts a dead-ended run. */
 export class Input {
   private keys = new Set<string>();
   private pressed = new Set<string>();
@@ -36,7 +36,11 @@ export class Input {
       const b = (i: number) => pad.buttons[i]?.pressed;
       if (b(15)) x = 1; if (b(14)) x = -1; if (b(12)) y = 1; if (b(13)) y = -1;
       if (b(0)) fire = true;
-      if (b(9) && !this.padStart) this.pressed.add('Escape');
+      // Standard Xbox layout: 8 = View/Back (pause), 9 = Start/Menu (restart a dead run).
+      // Latched so each physical press fires once, like a key press.
+      if (b(8) && !this.padView) this.pressed.add('GamepadPause');
+      this.padView = !!b(8);
+      if (b(9) && !this.padStart) this.pressed.add('GamepadStart');
       this.padStart = !!b(9);
     }
     const len = Math.hypot(x, y);
@@ -44,6 +48,7 @@ export class Input {
     this.moveX = x; this.moveY = y; this.fire = fire;
   }
   private padStart = false;
+  private padView = false;
 
   endFrame() { this.pressed.clear(); }
 }

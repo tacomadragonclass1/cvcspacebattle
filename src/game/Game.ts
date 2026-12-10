@@ -107,16 +107,18 @@ export class Game {
 
   // ------------------------------------------------------------ the frame
   update(rawDt: number) {
-    if (this.input.hit('Escape') || this.input.hit('KeyP')) this.togglePause();
+    // Poll first: gamepad presses must register even while paused, and land in
+    // the same frame (endFrame clears `pressed` after the last substep).
+    this.input.poll();
+    if (this.input.hit('Escape') || this.input.hit('KeyP') || this.input.hit('GamepadPause')) this.togglePause();
     if (this.input.hit('KeyM')) this.audio.toggleMute();
-    if (this.director.phase === 'gameover' && this.input.hit('Space')) this.director.continueGame();
+    if (this.director.phase === 'gameover' && (this.input.hit('Space') || this.input.hit('GamepadStart'))) this.director.continueGame();
     if (this.paused) return;
 
     if (this.slowT > 0) this.slowT -= rawDt;
     const dt = rawDt * (this.slowT > 0 ? this.slowK : 1);
     this.time += dt;
     plasmaTime.value = this.time;
-    this.input.poll();
 
     this.targetCache = this.buildTargets();
     this.boss.targetsCache = this.targetCache.filter((t) => t.group === this.boss);
