@@ -25,6 +25,13 @@ export interface SectorDef {
   boss: { kind: string; hp: number; tint: number; aggression: number };
 }
 
+/**
+ * Gentler start: for the first `sectors` sectors of a run, only `enemies` as many
+ * bad guys show up (0.7 = 30% fewer) — both flying waves and cave turrets.
+ * After that it's the full numbers in the tables below. Bosses are unaffected.
+ */
+export const EASY_START = { sectors: 3, enemies: 0.7 };
+
 export const SECTORS: SectorDef[] = [
   {
     name: 'VEIL OF THALASSA',

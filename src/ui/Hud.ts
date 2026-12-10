@@ -47,8 +47,8 @@ export class Hud {
       </div>
       <div class="banner hidden"><div class="b1"></div><div class="b2"></div></div>
       <div class="center"></div>
-      <div class="pause hidden"><div>PAUSED</div><small>Esc or Menu to resume · M to mute</small></div>
-      <div class="over hidden"><div>GAME OVER</div><small>SPACE to continue · Menu to restart</small></div>
+      <div class="pause hidden"><div>PAUSED</div><ul class="menu"><li>RESUME</li><li>RESTART</li></ul><small>Up / Down to choose · Space, Enter or A to pick · Esc, Menu or B to resume · M to mute</small></div>
+      <div class="over hidden"><div>GAME OVER</div><ul class="menu"><li>CONTINUE</li><li>RESTART</li></ul><small>Up / Down to choose · Space, Enter, A or Menu to pick</small></div>
       <div class="floats"></div>`;
     const q = (s: string) => root.querySelector(s) as HTMLElement;
     this.scoreEl = q('.score .val'); this.multEl = q('.score .mult');
@@ -158,6 +158,11 @@ export class Hud {
     this.floats.push({ el, x, y, t: 0, dur });
   }
 
-  pause(on: boolean) { this.pauseEl.classList.toggle('hidden', !on); }
-  gameOver(on: boolean) { this.overEl.classList.toggle('hidden', !on); }
+  pause(on: boolean, sel = 0) { this.pauseEl.classList.toggle('hidden', !on); if (on) this.menuSelect('pause', sel); }
+  gameOver(on: boolean, sel = 0) { this.overEl.classList.toggle('hidden', !on); if (on) this.menuSelect('over', sel); }
+  /** Highlight one entry of the pause or game-over menu. */
+  menuSelect(which: 'pause' | 'over', sel: number) {
+    const el = which === 'pause' ? this.pauseEl : this.overEl;
+    el.querySelectorAll('li').forEach((li, i) => li.classList.toggle('sel', i === sel));
+  }
 }

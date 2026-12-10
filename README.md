@@ -16,6 +16,8 @@ Live: https://tacomadragonclass1.github.io/cvcspacebattle/ — every push to `ma
     npm run preview          # http://127.0.0.1:4190
 
 Controls: arrows / WASD fly · hold Space (or Z, or gamepad A) to fire · Esc pause · M mute.
+Xbox controller: stick / d-pad fly · A fire · A or Menu launches from the title · Menu or View pauses ·
+pause and game-over menus: up/down to choose, A to pick (Menu also picks at game over), B resumes.
 URL flags: `?mute` (silent), `?autostart` (skip the title screen).
 Testing flags: `?cave=fork` (play that cave piece first), `?sector=2` (start in sector 2).
 
@@ -28,6 +30,7 @@ Testing flags: `?cave=fork` (play that cave piece first), `?sector=2` (start in 
 | Reward tuning (durations, amounts) | `src/data/rewards.ts` |
 | Word weapons (+ optional word→weapon map) | `src/data/weapons.ts` |
 | Sectors: backdrop, colours, enemy waves, cave look + length, which boss + its health | `src/data/sectors.ts` |
+| Easier start (fewer enemies in the first sectors) | `EASY_START` in `src/data/sectors.ts` |
 | Bosses: hit zones, attack order per phase, animation | `src/game/bossDefs.ts` |
 | Cave pieces (the level design: tunnels, shafts, forks, turrets) | `src/data/caverns.ts` |
 

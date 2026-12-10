@@ -511,6 +511,7 @@ export class Course {
     for (const p of this.pieces) for (const l of p.limpets) {
       if (l.spawned || Math.abs(l.x - this.cx) > PLAY.halfW + 4 || Math.abs(l.y - this.cy) > ARENA.halfH + 3) continue;
       l.spawned = true;
+      if (Math.random() > this.g.enemyDensity) continue;   // early sectors: thin out the turrets
       // walk from inside the tunnel until we hit rock: that's where it clings
       let x = l.x, y = l.y, ok = false;
       for (let i = 0; i < 160; i++) {

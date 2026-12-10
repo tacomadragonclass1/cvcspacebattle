@@ -62,8 +62,8 @@ async function boot() {
   stage.renderer.compile(stage.scene, stage.camera);
 
   title.querySelector('.loading')!.outerHTML =
-    `<div class="go">PRESS SPACE OR CLICK TO LAUNCH</div>
-     <div class="keys">ARROWS / WASD — FLY &nbsp;·&nbsp; SPACE / Z — FIRE &nbsp;·&nbsp; FLY THROUGH LETTERS TO BUILD A WORD &nbsp;·&nbsp; ESC / MENU — PAUSE &nbsp;·&nbsp; M — MUTE</div>`;
+    `<div class="go">PRESS SPACE, CLICK, OR PRESS A / MENU TO LAUNCH</div>
+     <div class="keys">ARROWS / WASD / STICK — FLY &nbsp;·&nbsp; SPACE / Z / A — FIRE &nbsp;·&nbsp; FLY THROUGH LETTERS TO BUILD A WORD &nbsp;·&nbsp; ESC / MENU / VIEW — PAUSE &nbsp;·&nbsp; M — MUTE</div>`;
 
   let started = false;
   const launch = () => {
@@ -95,6 +95,10 @@ async function boot() {
       if (steps === 5) acc = 0;
       input.endFrame();
     } else {
+      // title screen: a controller can launch too (A or Menu)
+      input.poll();
+      if (input.any('GamepadA', 'GamepadStart')) launch();
+      input.endFrame();
       // idle attract: the world scrolls behind the title
       game.backdrop.update(dt);
       game.particles.update(dt);

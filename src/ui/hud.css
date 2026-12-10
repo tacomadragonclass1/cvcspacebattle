@@ -78,7 +78,11 @@ canvas#game { position: fixed; inset: 0; width: 100vw; height: 100vh; display: b
 .float.reward b { font-family: 'Andika', sans-serif; font-size: 40px; letter-spacing: 0.02em; color: #fff6dc; -webkit-text-stroke: 2px var(--ink); paint-order: stroke fill; }
 
 .pause, .over { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; background: rgba(2, 4, 14, 0.55); backdrop-filter: blur(3px); }
-.pause div, .over div { font-size: 56px; font-weight: 700; letter-spacing: 0.4em; }
+.pause > div, .over > div { font-size: 56px; font-weight: 700; letter-spacing: 0.4em; }
+.pause .menu, .over .menu { list-style: none; margin: 18px 0 22px; padding: 0; display: grid; gap: 10px; justify-items: center; }
+.pause .menu li, .over .menu li { font-size: 30px; font-weight: 700; letter-spacing: 0.35em; padding: 6px 28px 6px 36px; border: 2px solid transparent; border-radius: 6px; opacity: 0.55; }
+.pause .menu li.sel, .over .menu li.sel { opacity: 1; color: #5fe3ff; border-color: #5fe3ff; background: rgba(95, 227, 255, 0.12); text-shadow: 0 0 18px rgba(95, 227, 255, 0.7); }
+.pause .menu li.sel::before, .over .menu li.sel::before { content: '▶ '; }
 .pause small, .over small { font-size: 18px; letter-spacing: 0.3em; opacity: 0.75; }
 
 /* title screen */

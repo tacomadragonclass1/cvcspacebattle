@@ -154,7 +154,7 @@ export class Director {
 
   bossDefeated() { this.go('victory'); }
 
-  gameOver() { this.go('gameover'); this.g.hud.gameOver(true); }
+  gameOver() { this.go('gameover'); this.g.openGameOverMenu(); }
 
   continueGame() {
     const g = this.g;
@@ -263,7 +263,8 @@ export class Director {
     for (let i = 0; i < ws.length; i++) {
       this.waveT[i] -= dt;
       if (this.waveT[i] <= 0) {
-        this.waveT[i] = ws[i].every / (1 + g.loop * 0.15);
+        // early sectors: waves come less often (same formations, ~30% fewer enemies overall)
+        this.waveT[i] = ws[i].every / (1 + g.loop * 0.15) / g.enemyDensity;
         // fewer enemies while a letter choice is on screen, so collecting stays calm
         const n = g.field.active ? Math.max(1, Math.ceil(ws[i].count / 2)) : ws[i].count;
         g.enemies.wave(ws[i].kind, n);

@@ -18,7 +18,7 @@ import { Director } from './Director';
 import { WordPlanner } from './WordPlanner';
 import { Course } from './Course';
 import { Missiles } from './Missiles';
-import { SECTORS } from '../data/sectors';
+import { SECTORS, EASY_START } from '../data/sectors';
 import { RewardDef } from '../data/rewards';
 import { instance, ModelInstance, socketWorld } from '../render/Models';
 import { plasmaTime } from '../render/Materials';
@@ -95,6 +95,8 @@ export class Game {
 
   get sector() { return SECTORS[this.sectorIndex]; }
   get sectorNumber() { return this.loop * SECTORS.length + this.sectorIndex + 1; }
+  /** Share of the normal bad-guy count that shows up right now (fewer in the first sectors). */
+  get enemyDensity() { return this.sectorNumber <= EASY_START.sectors ? EASY_START.enemies : 1; }
 
   private applySector(s: typeof SECTORS[number], slot: 'A' | 'B') {
     this.backdrop.setSector(s, slot);
@@ -113,11 +115,8 @@ export class Game {
     // Poll first: gamepad presses must register even while paused, and land in
     // the same frame (endFrame clears `pressed` after the last substep).
     this.input.poll();
-    const over = this.director.phase === 'gameover';
-    if (this.input.hit('Escape') || this.input.hit('KeyP') || (!over && this.input.hit('GamepadStart'))) this.togglePause();
     if (this.input.hit('KeyM')) this.audio.toggleMute();
-    if (over && this.input.hit('Space')) this.director.continueGame();
-    if (over && this.input.hit('GamepadStart')) this.restart();
+    this.updateMenus(rawDt);
     if (this.paused) return;
 
     if (this.slowT > 0) this.slowT -= rawDt;
@@ -167,7 +166,52 @@ export class Game {
   togglePause() {
     if (this.director.phase === 'gameover') return;
     this.paused = !this.paused;
-    this.hud.pause(this.paused);
+    this.menuSel = 0;
+    this.hud.pause(this.paused, 0);
+  }
+
+  // ------------------------------------------------------------ menus
+  /** Highlighted entry of whichever menu is open (pause: Resume/Restart, game over: Continue/Restart). */
+  private menuSel = 0;
+  /** The game-over menu ignores presses for a moment, so a button mashed while dying can't skip it. */
+  private overArmT = 0;
+
+  /** Called by the Director when the last life is lost. */
+  openGameOverMenu() {
+    this.menuSel = 0;
+    this.overArmT = 0.8;
+    this.hud.gameOver(true, 0);
+  }
+
+  private updateMenus(dt: number) {
+    const inp = this.input;
+    if (this.director.phase === 'gameover') {
+      this.overArmT -= dt;
+      if (this.menuNav('over') || this.overArmT > 0) return;
+      if (inp.any('Space', 'Enter', 'GamepadA', 'GamepadStart')) {
+        if (this.menuSel === 0) this.director.continueGame(); else this.restart();
+      }
+      return;
+    }
+    if (!this.paused) {
+      if (inp.any('Escape', 'KeyP', 'GamepadStart', 'GamepadBack')) this.togglePause();
+      return;
+    }
+    if (inp.any('Escape', 'KeyP', 'GamepadStart', 'GamepadBack', 'GamepadB')) { this.togglePause(); return; }
+    if (this.menuNav('pause')) return;
+    if (inp.any('Space', 'Enter', 'GamepadA')) {
+      if (this.menuSel === 0) this.togglePause(); else this.restart();
+    }
+  }
+
+  /** Up/down through a two-entry menu (wraps). True if the highlight moved. */
+  private menuNav(which: 'pause' | 'over') {
+    const up = this.input.any('ArrowUp', 'KeyW', 'GamepadUp');
+    const down = this.input.any('ArrowDown', 'KeyS', 'GamepadDown');
+    if (up === down) return false;
+    this.menuSel = (this.menuSel + 1) % 2;
+    this.hud.menuSelect(which, this.menuSel);
+    return true;
   }
 
   // ------------------------------------------------------------ combat
