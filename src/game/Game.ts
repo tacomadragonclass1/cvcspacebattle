@@ -188,16 +188,16 @@ export class Game {
     if (this.director.phase === 'gameover') {
       this.overArmT -= dt;
       if (this.menuNav('over') || this.overArmT > 0) return;
-      if (inp.any('Space', 'Enter', 'GamepadA', 'GamepadStart')) {
+      if (inp.any('Space', 'Enter', 'GamepadA', 'GamepadStart', 'GamepadBack', 'GamepadSystem')) {
         if (this.menuSel === 0) this.director.continueGame(); else this.restart();
       }
       return;
     }
     if (!this.paused) {
-      if (inp.any('Escape', 'KeyP', 'GamepadStart', 'GamepadBack')) this.togglePause();
+      if (inp.any('Escape', 'KeyP', 'GamepadStart', 'GamepadBack', 'GamepadSystem')) this.togglePause();
       return;
     }
-    if (inp.any('Escape', 'KeyP', 'GamepadStart', 'GamepadBack', 'GamepadB')) { this.togglePause(); return; }
+    if (inp.any('Escape', 'KeyP', 'GamepadStart', 'GamepadBack', 'GamepadSystem', 'GamepadB')) { this.togglePause(); return; }
     if (this.menuNav('pause')) return;
     if (inp.any('Space', 'Enter', 'GamepadA')) {
       if (this.menuSel === 0) this.togglePause(); else this.restart();

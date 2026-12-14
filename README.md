@@ -18,7 +18,11 @@ Live: https://tacomadragonclass1.github.io/cvcspacebattle/ — every push to `ma
 Controls: arrows / WASD fly · hold Space (or Z, or gamepad A) to fire · Esc pause · M mute.
 Xbox controller: stick / d-pad fly · A fire · A or Menu launches from the title · Menu or View pauses ·
 pause and game-over menus: up/down to choose, A to pick (Menu also picks at game over), B resumes.
-URL flags: `?mute` (silent), `?autostart` (skip the title screen).
+8BitDo controller: minus, plus, and the square and star buttons below them all pause and resume
+(and pick CONTINUE at game over). Works in X-input, Switch and D-input modes; `?pad` shows what a pad sends.
+The letters are towed: they swing to the side opposite the way you fly and stay there when you stop,
+so you can park the word in front of, above or below the ship.
+URL flags: `?mute` (silent), `?autostart` (skip the title screen), `?pad` (controller button readout).
 Testing flags: `?cave=fork` (play that cave piece first), `?sector=2` (start in sector 2).
 
 ## Change the content (no code needed)

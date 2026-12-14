@@ -24,6 +24,18 @@ async function boot() {
   const stage = new Stage(document.getElementById('game') as HTMLCanvasElement);
   const audio = new Audio();
   const input = new Input();
+  // ?pad: live readout of what the controller sends (button numbers, axes, layout).
+  if (new URLSearchParams(location.search).has('pad')) {
+    const el = document.createElement('div');
+    el.style.cssText = 'position:fixed;right:12px;bottom:12px;z-index:30;font:14px/1.4 monospace;color:#cfe;background:rgba(0,10,20,.8);border:1px solid #5fe3ff;padding:8px 10px;white-space:pre;pointer-events:none';
+    document.body.appendChild(el);
+    const show = () => {
+      const p = input.lastPad;
+      el.textContent = p ? `${p.id.slice(0, 48)}\nlayout: ${p.mapping}\nbuttons down: ${p.down.join(' ') || '-'}\naxes: ${p.axes.join(' ')}` : 'No controller yet: press any button on it';
+      requestAnimationFrame(show);
+    };
+    requestAnimationFrame(show);
+  }
   const hud = new Hud(document.getElementById('hud')!);
   hud.setCamera(stage.camera);
 
@@ -97,7 +109,7 @@ async function boot() {
     } else {
       // title screen: a controller can launch too (A or Menu)
       input.poll();
-      if (input.any('GamepadA', 'GamepadStart')) launch();
+      if (input.any('GamepadA', 'GamepadStart', 'GamepadBack', 'GamepadSystem')) launch();
       input.endFrame();
       // idle attract: the world scrolls behind the title
       game.backdrop.update(dt);

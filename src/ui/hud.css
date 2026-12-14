@@ -22,12 +22,13 @@ canvas#game { position: fixed; inset: 0; width: 100vw; height: 100vh; display: b
 .score .val { font-size: 30px; font-weight: 700; font-variant-numeric: tabular-nums; min-width: 6ch; }
 .score .mult { font-size: 22px; color: #ffe066; }
 
-.vitals { display: flex; flex-direction: column; align-items: flex-end; gap: 7px; }
-.health { display: flex; gap: 5px; }
-.pip { width: 26px; height: 9px; transform: skewX(-20deg); background: rgba(95, 227, 255, 0.12); border: 1px solid var(--line); }
-.pip.on { background: linear-gradient(90deg, #3fd2ff, #9ff0ff); box-shadow: 0 0 10px rgba(95, 227, 255, 0.7); border-color: transparent; }
-.lives { display: flex; gap: 6px; }
-.life { width: 22px; height: 12px; background: #dfe8f5; clip-path: polygon(0 35%, 60% 35%, 100% 50%, 60% 65%, 0 65%, 12% 50%); filter: drop-shadow(0 0 4px #5fe3ff); }
+.vitals { position: absolute; bottom: 18px; right: calc(50% + 120px); display: flex; flex-direction: column; align-items: flex-start; gap: 12px;
+  padding: 12px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; backdrop-filter: blur(4px); }
+.health { display: flex; gap: 10px; }
+.pip { width: clamp(44px, 4.6vw, 76px); height: clamp(20px, 2vw, 32px); transform: skewX(-20deg); background: rgba(95, 227, 255, 0.12); border: 2px solid var(--line); }
+.pip.on { background: linear-gradient(90deg, #3fd2ff, #9ff0ff); box-shadow: 0 0 16px rgba(95, 227, 255, 0.75); border-color: transparent; }
+.lives { display: flex; gap: 12px; }
+.life { width: clamp(32px, 3vw, 48px); height: clamp(18px, 1.7vw, 26px); background: #dfe8f5; clip-path: polygon(0 35%, 60% 35%, 100% 50%, 60% 65%, 0 65%, 12% 50%); filter: drop-shadow(0 0 6px #5fe3ff); }
 
 .boss { flex: 1; max-width: 560px; text-align: center; }
 .boss-name { font-size: 15px; font-weight: 700; letter-spacing: 0.4em; color: #ff8fd0; text-shadow: 0 0 10px rgba(255, 60, 180, 0.6); margin-bottom: 5px; }

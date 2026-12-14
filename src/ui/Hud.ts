@@ -38,8 +38,8 @@ export class Hud {
       <div class="hud-top">
         <div class="score"><span class="label">SCORE</span><span class="val">0</span><span class="mult"></span></div>
         <div class="boss hidden"><div class="boss-name"></div><div class="boss-bar"><div class="boss-fill"></div></div></div>
-        <div class="vitals"><div class="health"></div><div class="lives"></div></div>
       </div>
+      <div class="vitals"><div class="health"></div><div class="lives"></div></div>
       <div class="status"></div>
       <div class="hud-bottom">
         <div class="word"><div class="slot s0"></div><div class="slot s1 vowel"></div><div class="slot s2"></div></div>
