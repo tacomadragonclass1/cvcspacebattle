@@ -1,3 +1,4 @@
+import { warmUp } from './render/Warmup';
 import { Stage } from './render/Stage';
 import { loadModels } from './render/Models';
 import { preloadBackdrop } from './render/Backdrop';
@@ -70,8 +71,9 @@ async function boot() {
     return;
   }
 
-  // Warm up: compile every shader before the player sees anything move.
-  stage.renderer.compile(stage.scene, stage.camera);
+  // Warm up: compile every shader the game will need before the player sees anything move
+  // (cheap school laptops stall on each compile). See render/Warmup.ts.
+  await warmUp(stage, stage.composer.readBuffer, game.sector.cave, game.sector.fog);
 
   title.querySelector('.loading')!.outerHTML =
     `<div class="go">PRESS SPACE, CLICK, OR PRESS A / MENU TO LAUNCH</div>
