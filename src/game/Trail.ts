@@ -11,27 +11,23 @@ import { WEAPONS, WeaponId } from '../data/weapons';
  *   slot 1 — vowel             — middle
  *   slot 2 — final consonant   — closest to the ship (rightmost)
  *
- * The word is TOWED: it swings round to the side opposite the way the ship
- * moves and stays there when the ship stops. Fly forward and it trails behind;
- * back up and it swings in front; climb and it hangs below; dive and it floats
- * above. So the player can park the letters in front, above or below the ship
- * to widen their field of fire. The word itself always stays a horizontal,
- * left-to-right row, so it reads correctly wherever it is (a vertical b-u-d
- * reads top-down as "dub").
+ * The letters follow the leader, like a snake: each bubble rides the exact
+ * path the ship flew, a fixed distance back along it. They only move when the
+ * ship moves (park and they park). Back up and the ship retraces its own path,
+ * so the letters it backs over end up in front of it; climb and they hang
+ * below in a column; loop around and they loop around too.
  *
  * The bubbles sit almost touching (pitch = 2.15 r): a word being blended
  * should look contiguous (lesson carried over from Bubble CVC).
  */
 export const BUBBLE_R = 0.95;
 const PITCH = BUBBLE_R * 2.15;
-const FIRST_GAP = 2.55;                        // ship centre -> nearest bubble when the word is behind/in front
-/** The word's centre sits on an ellipse round the ship: wide sideways (a whole word fits beside it), shallower above/below. */
-const RX = FIRST_GAP + PITCH, RY = 2.3;
-/** How quickly the word swings round (per second, at full speed). Lower = heavier drag. */
-const SWING = 3.2;
-/** Below this ship speed (units/s) the word holds where it is. */
-const MOVE_MIN = 2.5;
-const SHIP_SPEED = 13;
+const FIRST_GAP = 2.55;                        // ship centre -> nearest bubble, measured along the path
+/** Path distance from the ship to each slot (slot 2 is nearest). */
+const DIST = [FIRST_GAP + 2 * PITCH, FIRST_GAP + PITCH, FIRST_GAP];
+/** A new path point is laid every STEP units the ship travels. */
+const STEP = 0.12;
+const PATH_LEN = DIST[0] + 1;
 
 interface Incoming { v: BubbleVisual; slot: number; t: number; fx: number; fy: number }
 
@@ -48,8 +44,8 @@ export class Trail {
   /** Short per-slot pulse (blending playback lights each letter as its sound plays). */
   pulse = [0, 0, 0];
   invalid = 0;
-  /** Where the word sits round the ship (radians; PI = behind, 0 = in front, +PI/2 = above). */
-  private angle = Math.PI;
+  /** Where the ship has flown, newest first, one point every STEP units of travel. */
+  private path: THREE.Vector2[] = [];
 
   constructor(private g: Game) {}
 
@@ -97,16 +93,14 @@ export class Trail {
     const g = this.g, p = g.player;
     // While the ship is dead or flying back in, the word waits where it is.
     const waiting = !p.alive || p.entering > 0;
-    if (!waiting) this.swing(dt);
-    // The word is always a left-to-right row (slot 0 leftmost), centred on its anchor.
-    const a = this.anchor();
-    const targets = [0, 1, 2].map((i) => (waiting ? { x: this.pos[i].x - 0.6 * dt, y: this.pos[i].y } : { x: a.x + (i - 1) * PITCH, y: a.y }));
+    if (!waiting) this.record();
+    const targets = [0, 1, 2].map((i) => (waiting ? { x: this.pos[i].x - 0.6 * dt, y: this.pos[i].y } : this.along(DIST[i])));
     for (let i = 0; i < 3; i++) {
       const tp = targets[i];
       const tx = tp.x;
       const ty = tp.y + Math.sin(g.time * 1.6 + i * 0.9) * 0.08;
       const pos = this.pos[i], vel = this.vel[i];
-      // well-damped spring with a little give, so the word feels towed
+      // well-damped spring with a little give, so the letters glide along the path
       const k = 120, c = 21;
       vel.x += ((tx - pos.x) * k - vel.x * c) * dt;
       vel.y += ((ty - pos.y) * k - vel.y * c) * dt;
@@ -181,33 +175,45 @@ export class Trail {
     this.invalid = Math.max(0, this.invalid - dt);
   }
 
-  /** Swing the word towards the side opposite the ship's motion; hold it when the ship is still. */
-  private swing(dt: number) {
+  /** Lay path points as the ship travels (distance-based, so a parked ship leaves the letters parked). */
+  private record() {
     const p = this.g.player;
-    const sp = Math.hypot(p.vx, p.vy);
-    if (sp < MOVE_MIN) return;
-    const want = Math.atan2(-p.vy, -p.vx);
-    let d = want - this.angle;
-    d = Math.atan2(Math.sin(d), Math.cos(d));
-    this.angle += d * (1 - Math.exp(-dt * SWING * Math.min(1, sp / SHIP_SPEED)));
+    if (!this.path.length) this.resetPath();
+    let d = Math.hypot(p.x - this.path[0].x, p.y - this.path[0].y);
+    // a teleport (respawn, warp) re-lays the path instead of dragging the word across the screen
+    if (d > 6) { this.resetPath(); return; }
+    while (d >= STEP) {
+      const h = this.path[0], f = STEP / d;
+      const pt = this.path.pop()!;
+      pt.set(h.x + (p.x - h.x) * f, h.y + (p.y - h.y) * f);
+      this.path.unshift(pt);
+      d -= STEP;
+    }
   }
 
-  /** Centre of the word: on the ellipse round the ship, kept on screen. */
-  private anchor() {
-    const p = this.g.player, g = this.g;
-    const hw = g.stage.halfSizeAt(0).hw;
-    const half = PITCH + BUBBLE_R;
-    let x = p.x + Math.cos(this.angle) * RX, y = p.y + Math.sin(this.angle) * RY;
-    x = Math.min(hw - half, Math.max(-hw + half, x));
-    return { x, y };
+  /** The point `dist` units back along the path from the ship. */
+  private along(dist: number) {
+    const p = this.g.player;
+    let px = p.x, py = p.y, left = dist;
+    for (const pt of this.path) {
+      const seg = Math.hypot(pt.x - px, pt.y - py);
+      if (seg >= left && seg > 0) { const f = left / seg; return { x: px + (pt.x - px) * f, y: py + (pt.y - py) * f }; }
+      left -= seg; px = pt.x; py = pt.y;
+    }
+    return { x: px, y: py };
   }
 
-  /** Put the word back behind the ship (new run / respawn). */
-  resetPath() { this.angle = Math.PI; }
+  /** Lay the path straight out behind the ship (new run / respawn), so the word reads left to right. */
+  resetPath() {
+    const p = this.g.player, n = Math.ceil(PATH_LEN / STEP) + 2;
+    this.path = [];
+    for (let i = 1; i <= n; i++) this.path.push(new THREE.Vector2(p.x - i * STEP, p.y));
+  }
 
   /** The camera moved through the world beyond the normal scroll: carry the letters with it. */
   shift(_dx: number, dy: number) {
     for (const v of this.pos) v.y += dy;
+    for (const v of this.path) v.y += dy;
     for (const i of this.incoming) i.fy += dy;
     for (const l of this.leaving) l.v.group.position.y += dy;
   }

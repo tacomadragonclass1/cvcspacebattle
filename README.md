@@ -20,8 +20,8 @@ Xbox controller: stick / d-pad fly · A fire · A or Menu launches from the titl
 pause and game-over menus: up/down to choose, A to pick (Menu also picks at game over), B resumes.
 8BitDo controller: minus, plus, and the square and star buttons below them all pause and resume
 (and pick CONTINUE at game over). Works in X-input, Switch and D-input modes; `?pad` shows what a pad sends.
-The letters are towed: they swing to the side opposite the way you fly and stay there when you stop,
-so you can park the word in front of, above or below the ship.
+The letters follow the leader like a snake: each one rides the exact path the ship flew and parks when you stop.
+Back up and the ship retraces its path, so the letters it passes end up in front of it.
 URL flags: `?mute` (silent), `?autostart` (skip the title screen), `?pad` (controller button readout).
 Testing flags: `?cave=fork` (play that cave piece first), `?sector=2` (start in sector 2).
 
