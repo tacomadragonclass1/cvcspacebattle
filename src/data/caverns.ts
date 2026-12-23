@@ -177,6 +177,8 @@ export interface CaveStyle {
   enclosed: boolean;
   /** Living tissue instead of rock: folds, breathing walls, polyps (Materials.ts caveFlesh). */
   living?: boolean;
+  /** Volcanic: lava in the cracks and falling down the back wall, erupting cones, sandworms. */
+  molten?: boolean;
   pool: string[];
   /** Pieces flown (after the mouth) before the cave may end, however fast the word was built. */
   length: number;

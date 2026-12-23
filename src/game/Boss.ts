@@ -59,6 +59,9 @@ export class Boss {
   private debris: Debris[] = [];
   private beam = { warn: 0, fire: 0, y: 0 };
   private aggression = 1;
+  /** Fire breath: how far the fire has climbed (-1 none, 0 chest … 1 lips), how wide the mouth is, the neck drawn back, and where it points (radians up/down). */
+  fireUp = -1; gape = 0; private gapeTarget = 0; coil = 0; private coilTarget = 0; aim = 0;
+  private flame = { on: 0, t: 0, reach: 0 };
   private tint = new THREE.Color(0xff3fb4);
   /** Lights out: is the lure flaring (and the fish hittable) right now, for how long, and how bright is it? */
   lit = true; private litT = 0; private glow = 0;
@@ -104,6 +107,8 @@ export class Boss {
     this.attack = null; this.attackIdx = 0; this.attackPhase = 0; this.rest = 1.5;
     this.dropsDone = 0; this.open = 0; this.openTarget = 0;
     this.beam.warn = this.beam.fire = 0;
+    this.fireUp = -1; this.gape = this.gapeTarget = this.coil = this.coilTarget = this.aim = 0;
+    this.flame = { on: 0, t: 0, reach: 0 };
     this.model.root.visible = true;
     this.lit = !this.def.lightsOut; this.litT = 0; this.glow = 0; this.heartT = 0; this.told = false;
     this.lairT = true;
@@ -144,7 +149,7 @@ export class Boss {
     const g = this.g;
     this.hp -= d;
     this.flash = Math.min(0.6, this.flash + (core ? 0.25 : 0.08));
-    g.particles.burst(hx, hy, core ? 0xff5fd0 : 0xffa860, core ? 9 : 5, core ? 12 : 8, 0.25, 0.4);
+    g.particles.burst(hx, hy, core ? (this.def.fire ? 0xffe080 : 0xff5fd0) : 0xffa860, core ? 9 : 5, core ? 12 : 8, 0.25, 0.4);
     if (core) g.particles.emit(hx, hy, 1, 0, 0, 0.15, 2.2, 0xffffff, 2, Shape.Flare);
     g.audio.bossHit();
     g.addScore(Math.round(d * 10), hx, hy, true);
@@ -187,6 +192,7 @@ export class Boss {
     this.stateT = 0;
     this.attack = null;
     this.beam.warn = this.beam.fire = 0;      // killed mid-beam: it used to stay on until the last blast
+    this.flame.on = 0; this.gapeTarget = 0.7; this.coilTarget = 0;
     this.openTarget = 1;
     this.sweepTarget = 0;
     this.surgeTarget = 0; this.clawTarget = 0;
@@ -215,6 +221,7 @@ export class Boss {
       const e = 1 - Math.pow(1 - k, 3);
       this.x = 30 + (this.fightX - 30) * e;
       if (Math.random() < 0.3) g.stage.addShake(0.05);
+      if (this.def.fire) this.gapeTarget = this.stateT > 1.6 && this.stateT < 3 ? 1 : 0;      // it announces itself
       if (k >= 1) { this.state = 'fight'; this.stateT = 0; }
     } else if (this.state === 'fight') {
       this.fight(dt);
@@ -333,10 +340,15 @@ export class Boss {
     if (this.beam.warn > 0.6) { socketWorld(this.model, 'mouth', tmp); trackY = this.y + (p.y - tmp.y); follow = 3; }
     // the grab lines the claw tips up with the ship
     if (this.attack === 'grab' && this.attackT * this.aggression < 1.1) { this.nodePoint('claw_L', [-2.0, -1.2], tmp); trackY = this.y + (p.y - tmp.y); follow = 2.5; }
+    // the dragon rises or sinks to bring its mouth level while the fire climbs, then only its neck follows
+    if (this.attack === 'breath' && !this.flame.on) { socketWorld(this.model, 'mouth', tmp); trackY = this.y + (p.y - tmp.y); follow = 1.8; }
+    else if (this.flame.on) { trackY = this.y; }
     // unseen, it swims to a new spot; then holds still for the tell, so the light comes on where the glimmer was
     if (dark) { trackY = this.told ? this.y : this.darkY; follow = 2.6; }
     // the bite follows the ship's height until it commits
-    if (this.attack === 'chomp') { trackY = this.y + (p.y - (this.y - 0.8)); follow = this.attackT * this.aggression < 0.85 ? 2.2 : 0; }
+    if (this.attack === 'chomp') { let jaws = this.y - 0.8;
+      if (this.def.fire) { socketWorld(this.model, 'mouth', tmp); jaws = tmp.y; }
+      trackY = this.y + (p.y - jaws); follow = this.attackT * this.aggression < 0.85 ? 2.2 : 0; }
     this.y += (THREE.MathUtils.clamp(trackY, lo, hi) - this.y) * (1 - Math.exp(-dt * follow));
     this.surge += (this.surgeTarget - this.surge) * (1 - Math.exp(-dt * (this.surgeTarget < this.surge ? 7 : 2.5)));
     this.x = this.fightX + Math.sin(this.t * 0.31) * 0.8 + this.surge + this.darkX;
@@ -354,6 +366,7 @@ export class Boss {
     if (this.attack === null) {
       this.openTarget = 0;
       this.sweepTarget = 0;
+      this.gapeTarget = 0; this.coilTarget = 0;
       this.rest -= dt;
       if (dark) {
         if ((this.heartT -= dt) <= 0 && !this.told) { this.heartT = 0.95 - this.phase * 0.15; g.audio.heartbeat(0.3 + this.phase * 0.1); }
@@ -391,7 +404,7 @@ export class Boss {
           const off = this.sub * 0.31;
           for (let i = 0; i < n; i++) {
             const a = off + (i / n) * Math.PI * 2;
-            g.shots.add({ team: 'enemy', kind: 'orb', x: tmp.x, y: tmp.y, vx: Math.cos(a) * 6, vy: Math.sin(a) * 6, r: 0.3, dmg: 1, life: 6 });
+            g.shots.add({ team: 'enemy', kind: this.def.fire ? 'lava' : 'orb', x: tmp.x, y: tmp.y, vx: Math.cos(a) * 6, vy: Math.sin(a) * 6, r: 0.3, dmg: 1, life: 6 });
           }
           g.particles.emit(tmp.x, tmp.y, 1, 0, 0, 0.3, 3.5, this.tint, 3, Shape.Flare);
           g.rings.push({ x: tmp.x, y: tmp.y, t: 0, dur: 0.4, size: 3, color: this.tint.getHex() });
@@ -401,7 +414,52 @@ export class Boss {
         if (this.sub >= waves && this.shotT < (this.def.lightsOut ? -0.1 : -0.6)) this.endAttack();
         break;
       }
+      case 'breath': {
+        // THE EMBER WYRM: the fire lights in the chest and climbs the neck (the tell, and the
+        // heart is bare), then a long roaring cone that turns slowly after the ship
+        this.openTarget = 1;
+        const wind = 1.75 / Math.sqrt(speedUp), F = this.flame;
+        const at = (rate: number) => {
+          socketWorld(this.model, 'mouth', tmp);
+          const want = THREE.MathUtils.clamp(Math.atan2(tmp.y - p.y, Math.max(3, tmp.x - p.x)), -0.42, 0.42);
+          this.aim += THREE.MathUtils.clamp(want - this.aim, -rate * dt, rate * dt);
+        };
+        if (this.attackT < wind) {
+          const k = this.attackT / wind;
+          if (this.sub === 0) { this.sub = 1; g.audio.rumble(wind); g.audio.charge(wind); }
+          this.fireUp = k; this.coilTarget = 1; this.gapeTarget = k > 0.7 ? 0.45 : 0;
+          at(0.5);
+        } else {
+          if (this.sub === 1) { this.sub = 2; F.t = 0; F.on = 1.9 + this.phase * 0.35; g.audio.fireBreath(F.on + 0.2); g.stage.addShake(0.45); }
+          F.on -= dt; F.t += dt;
+          this.fireUp = 1; this.coilTarget = -0.35; this.gapeTarget = 1;
+          at(0.2 + this.phase * 0.05);
+          F.reach = Math.min(30, F.t * 46);
+          if (Math.random() < 0.3) g.stage.addShake(0.05);
+          if (p.alive && this.inFlame(p.x, p.y, p.hitR)) p.damage(1);
+          for (const w of [...g.wingmen]) if (this.inFlame(w.x, w.y, 0.3)) g.hitWingmen(w.x, w.y, 0.1);
+          if (F.on <= 0) { F.on = 0; this.endAttack(); }
+        }
+        break;
+      }
       case 'volley': {
+        if (this.def.fire) {
+          // fireballs, spat in twos: the head draws back before each one
+          this.openTarget = 0.25;
+          const n = 5 + this.phase, gap = (this.sub % 2 ? 0.75 : 0.4) / speedUp;
+          this.shotT += dt;
+          this.coilTarget = this.shotT < gap * 0.6 ? 0.7 : -0.3; this.gapeTarget = this.shotT > gap * 0.4 ? 0.8 : 0.35;
+          if (this.sub >= n) { if (this.shotT > 0.5) this.endAttack(); break; }
+          if (this.shotT >= gap && this.attackT > 0.5) {
+            this.shotT = 0; this.sub++;
+            socketWorld(this.model, 'mouth', tmp);
+            const dx = p.x - tmp.x, dy = p.y - tmp.y, d = Math.hypot(dx, dy) || 1;
+            g.shots.add({ team: 'enemy', kind: 'fireball', x: tmp.x, y: tmp.y, vx: dx / d * 10.5, vy: dy / d * 10.5, r: 0.48, dmg: 1, life: 5 });
+            g.particles.burst(tmp.x, tmp.y, 0xff8a28, 8, 7, 0.3, 0.35);
+            g.audio.scatter();
+          }
+          break;
+        }
         this.openTarget = this.def.lightsOut ? 0.45 : 0.15;
         const needles = this.def.lightsOut ? 8 : 12;
         this.shotT -= dt;
@@ -454,7 +512,9 @@ export class Boss {
       }
       case 'rain': {
         // the organ pipes light up one by one, then throw shots high; they fall across the screen
-        this.openTarget = 0.1;
+        this.openTarget = this.def.fire ? 0.3 : 0.1;
+        this.gapeTarget = this.def.fire ? 0.7 : 0;
+        if (this.def.fire && this.sub === 0) g.audio.erupt();
         this.shotT -= dt;
         const rs = this.def.rainSockets ?? ['core'];
         const total = 7 + this.phase * 3;
@@ -464,7 +524,7 @@ export class Boss {
           const reach = 4 + Math.random() * 18;             // how far left this one lands
           const vy = 10 + Math.random() * 3, ay = -11;
           const tFlight = (vy + Math.sqrt(vy * vy + 2 * -ay * Math.max(0, tmp.y + 8))) / -ay;
-          g.shots.add({ team: 'enemy', kind: 'orb', x: tmp.x, y: tmp.y, vx: -reach / tFlight, vy, ay, r: 0.32, dmg: 1, life: 6 });
+          g.shots.add({ team: 'enemy', kind: this.def.fire ? 'lava' : 'orb', x: tmp.x, y: tmp.y, vx: -reach / tFlight, vy, ay, r: 0.32, dmg: 1, life: 6 });
           g.particles.emit(tmp.x, tmp.y, 1, 0, 2, 0.35, 2.2, this.tint, 3, Shape.Flare);
           g.audio.hit();
           this.sub++;
@@ -516,13 +576,13 @@ export class Boss {
         // heart), then the whole fish comes at you, and the light goes out as the teeth meet
         const T = this.attackT * speedUp;
         if (T < 0.95) {
-          this.openTarget = 1.15; this.surgeTarget = 2.4;
+          this.openTarget = 1.15; this.surgeTarget = 2.4; this.gapeTarget = 1; this.coilTarget = 1;
           if (this.sub === 0) { this.sub = 1; g.audio.charge(0.95); }
         } else if (T < 1.42) {
-          this.surgeTarget = -10.5;
+          this.surgeTarget = -10.5; this.coilTarget = -0.6;
           if (this.sub === 1) { this.sub = 2; g.audio.roar(); }
         } else {
-          this.openTarget = 0; this.open = 0.05;
+          this.openTarget = 0; this.open = 0.05; this.gape = this.gapeTarget = 0;
           g.audio.chomp(); g.stage.addShake(0.6);
           this.endAttack();
         }
@@ -564,6 +624,15 @@ export class Boss {
     }
   }
 
+  /** Is this point (with radius r) in the dragon's fire? A cone from the mouth, only as long as the fire has got. */
+  private inFlame(x: number, y: number, r: number) {
+    if (this.flame.on <= 0) return false;
+    socketWorld(this.model, 'mouth', tmp2);
+    const dx = x - tmp2.x, dy = y - tmp2.y, ca = -Math.cos(this.aim), sa = -Math.sin(this.aim);
+    const along = dx * ca + dy * sa, off = Math.abs(dx * sa - dy * ca);
+    return along > 0 && along < this.flame.reach && off < 0.45 + along * 0.075 + r * 0.6;
+  }
+
   private endAttack() {
     this.attack = null;
     this.surgeTarget = 0; this.clawTarget = 0;
@@ -575,7 +644,7 @@ export class Boss {
     const g = this.g;
     this.y += Math.sin(this.stateT * 40) * 0.02;
     // in the dark a whole fish flickering white is a strobe: it throbs slowly instead
-    this.flash = this.def.lightsOut ? 0.12 + 0.12 * Math.sin(this.stateT * 6) : 0.5 + Math.random() * 0.5;
+    this.flash = this.def.lightsOut || this.def.fire ? 0.12 + 0.12 * Math.sin(this.stateT * 6) : 0.5 + Math.random() * 0.5;
     if (Math.random() < dt * 9) {
       const z = this.targetsCache.length ? this.targetsCache[Math.floor(Math.random() * this.targetsCache.length)] : { x: this.x, y: this.y, r: 2 };
       const x = z.x + (Math.random() - 0.5) * z.r * 2, y = z.y + (Math.random() - 0.5) * z.r * 2;
@@ -588,7 +657,7 @@ export class Boss {
       socketWorld(this.model, 'core', tmp);
       g.particles.explosion(tmp.x, tmp.y, 3.2, this.tint.getHex(), 0xffe0b0);
       for (let i = 0; i < 3; i++) g.rings.push({ x: tmp.x, y: tmp.y, t: -i * 0.12, dur: 0.9, size: 16 + i * 8, color: i ? this.tint.getHex() : 0xffffff });
-      g.flash(this.def.lightsOut ? 0.6 : 0.9, 0xffffff);     // gentler out of the dark
+      g.flash(this.def.lightsOut || this.def.fire ? 0.6 : 0.9, 0xffffff);     // gentler out of the dark
       g.stage.addShake(1.2);
       g.audio.explode(true);
       // throw every detachable part
@@ -606,7 +675,7 @@ export class Boss {
       this.model.root.visible = false;
       this.state = 'dead';
       this.relief = this.def.lightsOut ? 1 : 0;
-      if (this.def.lightsOut) g.course.leaveLair();
+      g.course.leaveLair();
       g.addScore(5000, tmp.x, tmp.y);
       g.onBossDefeated();
     }
@@ -622,8 +691,16 @@ export class Boss {
     for (let i = 0; i < 3; i++) if (this.attack !== 'lunge') this.lunge[i] *= Math.exp(-dt * 5);
     r.position.set(this.x, this.y, 0);
     r.rotation.set(0.12, 0.22 + Math.sin(this.t * 0.5) * 0.05, Math.sin(this.t * 0.7) * 0.04);
+    const ease = (v: number, to: number, k: number) => v + (to - v) * (1 - Math.exp(-dt * k));
+    this.gape = ease(this.gape, this.gapeTarget, 9);
+    this.coil = ease(this.coil, this.coilTarget, this.coilTarget < this.coil ? 9 : 3);
+    if (this.attack !== 'breath') {
+      this.aim = ease(this.aim, 0, 2);
+      if (this.fireUp > -1) { this.fireUp -= dt * 2.4; if (this.fireUp < -0.3) this.fireUp = -1; }   // it goes back down
+    }
     this.def.pose(this, m, dt);
-    m.flash(this.flash * 0.8);
+    if (this.def.fire) this.drawFlame(dt);
+    m.flash((this.def.fire ? 0.45 : 1) * this.flash * 0.8);
     const pulse = 2.6 + Math.sin(this.t * 5) * 0.8 + this.open * 1.8 + this.flash * 3;
     for (const mat of m.mats.get('core') ?? []) (mat as THREE.MeshBasicMaterial).color.copy(this.tint).multiplyScalar(pulse);
 
@@ -658,6 +735,39 @@ export class Boss {
       const z = this.targetsCache[1 + Math.floor(Math.random() * Math.max(1, this.targetsCache.length - 1))] ?? { x: this.x, y: this.y, r: 2 };
       const x = z.x + (Math.random() - 0.5) * z.r, y = z.y + (Math.random() - 0.5) * z.r;
       g.particles.emit(x, y, 0.8, -2 - Math.random() * 2, 1 + Math.random(), 0.8, 0.5, 0xff8a30, 2.4, Shape.Orb, { grow: 1.2, drag: 1 });
+    }
+  }
+
+  /**
+   * The breath: one stream of soft lobes running out along the cone, white-gold at
+   * the lips to deep red at the end. It flows; it never flickers.
+   */
+  private drawFlame(dt: number) {
+    const g = this.g, s = g.sprites, F = this.flame;
+    socketWorld(this.model, 'mouth', tmp);
+    if (this.attack === 'breath' && F.on <= 0) {
+      // the fire gathering behind the teeth
+      const k = Math.max(0, this.fireUp - 0.55) / 0.45;
+      if (k > 0) s.push(tmp.x + 0.4, tmp.y, tmp.z + 0.4, 0.8 + k * 1.6, 0.8 + k * 1.6, 0, 2.4, 1.1, 0.25, k * 0.8, Shape.Orb);
+      if (Math.random() < dt * 30 * k) g.particles.emit(tmp.x, tmp.y, tmp.z + 0.3, -3 - Math.random() * 4, (Math.random() - 0.5) * 4, 0.5, 0.18, 0xffa030, 2, Shape.Spark, { stretch: 0.06, drag: 1 });
+      return;
+    }
+    if (F.on <= 0) return;
+    const ca = -Math.cos(this.aim), sa = -Math.sin(this.aim), N = 64;
+    const lvl = Math.min(1, F.t * 5) * Math.min(1, F.on * 4);
+    for (let i = 0; i < N; i++) {
+      const k = (i * 0.61803 + this.t * 1.35) % 1, along = k * F.reach, half = 0.5 + along * 0.08;
+      const side = Math.sin(i * 12.9 + Math.floor(i * 0.61803 + this.t * 1.35) * 4.1) * half * 0.62;
+      const lick = Math.sin(this.t * 7 + i * 2.3 + along * 0.5) * half * 0.16;
+      const x = tmp.x + ca * along + sa * (side + lick), y = tmp.y + sa * along - ca * (side + lick);
+      const heat = (1 - k) * (1 - Math.abs(side) / half * 0.6);
+      const size = half * (1.7 + 0.5 * Math.sin(i * 7.7));
+      s.push(x, y, tmp.z * (1 - k) + 0.4, size * (1.6 + (1 - k) * 2.2), size * (1 + (1 - k) * 0.35), Math.atan2(sa, ca), 1.0 + heat * 1.5, 0.12 + heat * heat * 1.5, 0.01 + heat * heat * heat * 0.8, lvl * (0.2 + heat * 0.2) * Math.min(1, (1 - k) * 4), Shape.Orb);
+    }
+    s.push(tmp.x, tmp.y, tmp.z + 0.4, 2.6, 2.6, 0, 2.6, 1.5, 0.5, lvl * 0.7, Shape.Orb);
+    if (Math.random() < dt * 70) {
+      const q = Math.random() * F.reach, v = 14;
+      g.particles.emit(tmp.x + ca * q, tmp.y + sa * q, 0.6, ca * v + (Math.random() - 0.5) * 6, sa * v + (Math.random() - 0.5) * 6, 0.6, 0.2, 0xffa038, 2, Shape.Spark, { stretch: 0.05, drag: 1 });
     }
   }
 

@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import type { Game } from './Game';
 import { PIECES, PieceDef, Seg, Box, CaveStyle } from '../data/caverns';
-import { caveFlesh, caveRock, LIVING, living } from '../render/Materials';
+import { caveFlesh, caveRock, EMBER, ember, LIVING, living } from '../render/Materials';
 import { instance, ModelInstance } from '../render/Models';
+import type { Cone } from './Volcano';
 import { Shape } from '../fx/Sprites';
 import { ARENA, PLAY } from '../render/Stage';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -140,6 +141,17 @@ function polyps() {
   }
   return polypGeo[Math.floor(Math.random() * polypGeo.length)];
 }
+/** Little volcanoes for the molten sector (the three shapes share one material). */
+let coneGeo: THREE.BufferGeometry[] | null = null;
+function coneShapes() {
+  if (!coneGeo) {
+    coneGeo = [];
+    instance('ember_cone').root.traverse((o) => { if ((o as THREE.Mesh).isMesh) { const q = (o as THREE.Mesh).geometry; q.computeBoundingBox(); coneGeo!.push(q); } });
+  }
+  return coneGeo[Math.floor(Math.random() * coneGeo.length)];
+}
+let coneMat: THREE.Material | null = null;
+let farConeMat: THREE.Material | null = null;
 let polypMat: THREE.Material | null = null;
 let polypFgMat: THREE.Material | null = null;
 let lairMat: THREE.Material | null = null;
@@ -153,7 +165,7 @@ export class Course {
   private rail: { x: number; y: number; s: number }[] = [];
   private pieces: Piece[] = [];
   private chunks = new Map<string, Chunk>();
-  private mode: 'open' | 'cave' | 'exiting' = 'open';
+  mode: 'open' | 'cave' | 'exiting' = 'open';
   private style: CaveStyle | null = null;
   private plan: string[] = [];
   /** Cave pieces queued since the mouth, and whether the word is done (cave may end). */
@@ -164,24 +176,30 @@ export class Course {
   private backMat: THREE.Material | null = null;
   private fgMat: THREE.Material | null = null;
   private endX = 0; private endY = 0;
+  /** Volcanoes in play or behind it (molten sectors). Grown here, brought to life by Volcano.ts. */
+  cones: Cone[] = [];
   /**
-   * The angler's lair: walls of living tissue behind the boss arena. Scenery only,
-   * nothing to crash into (it's a fight in the dark). `on` is called during the
-   * blackout, so nobody sees it arrive: the first flash shows where you are.
+   * The guardian's lair: walls behind the boss arena. Scenery only, nothing to
+   * crash into. The angler's arrives during the blackout, so nobody sees it come:
+   * the first flash shows where you are. The dragon's fades in over the stars.
    */
-  private lair: { fade: number; leaving: boolean; growth: THREE.Mesh[]; nextX: number } | null = null;
+  private lair: { fade: number; arriving: boolean; leaving: boolean; growth: THREE.Mesh[]; nextX: number } | null = null;
 
   enterLair() {
-    if (!this.style?.living) return;
+    if (this.lair || !(this.style?.living || this.style?.molten)) return;
     for (const c of this.chunks.values()) this.dropChunk(c);
     this.chunks.clear();
-    this.lair = { fade: 1, leaving: false, growth: [], nextX: this.cx - 26 };
+    const arriving = !!this.style.molten;
+    this.lair = { fade: arriving ? 0 : 1, arriving, leaving: false, growth: [], nextX: this.cx - 26 };
   }
   /** It's dead: the walls dissolve and the stars come back. */
   leaveLair() { if (this.lair) this.lair.leaving = true; }
 
   /** The lair's back wall hides the whole sky. */
-  get walledIn() { return !!this.lair && !this.lair.leaving; }
+  get walledIn() { return !!this.lair && !this.lair.leaving && !this.lair.arriving; }
+  get lairFade() { return this.lair?.fade ?? 1; }
+  /** The camera is waiting for the ship in a dead end. */
+  get holding() { return this.pieces.some((p) => p.pace?.held); }
 
   private dropLair() {
     if (!this.lair) return;
@@ -202,6 +220,16 @@ export class Course {
       this.backMat!.userData.fade.value = k;
       for (const m of L.growth) { m.position.z -= dt * 9 * (1 - k); m.scale.multiplyScalar(Math.exp(-dt * (1 - k) * 5)); }
     }
+    if (L.arriving) {
+      L.fade = Math.min(1, L.fade + dt / 2.4);
+      if (L.fade >= 1) L.arriving = false;
+    }
+    if (this.style?.molten) {
+      if (!L.leaving) this.backMat!.userData.fade.value = THREE.MathUtils.smoothstep(L.fade, 0, 1);
+      this.growLairCones(L);
+      while (L.growth.length && L.growth[0].position.x < this.cx - 34) L.growth.shift()!.removeFromParent();
+      return;
+    }
     // tubes growing out of the wall: they catch the light and throw it back
     lairMat ??= living(LIVING.lairPolyp);
     while (!L.leaving && L.nextX < this.cx + 30) {
@@ -217,6 +245,26 @@ export class Course {
       L.nextX += 7;
     }
     while (L.growth.length && L.growth[0].position.x < this.cx - 30) L.growth.shift()!.removeFromParent();
+  }
+
+  /** Big volcanoes standing at the foot of the dragon's hall, blowing sparks behind the fight. */
+  private growLairCones(L: NonNullable<Course['lair']>) {
+    farConeMat ??= ember({ ...EMBER.cone, deep: 0x070405, body: 0x1e1110, tip: 0x331c17, glow: 0x9a3006, crack: 0.3 });
+    while (!L.leaving && L.nextX < this.cx + 32) {
+      const geo = coneShapes(), sc = 4.2 + Math.random() * 2.4, h = geo.boundingBox!.max.y * sc;
+      const x = L.nextX + Math.random() * 5, tip = this.cy - 6 - Math.random() * 4.5, z = -5.4 + Math.random() * 1.6;
+      const m = new THREE.Mesh(geo, farConeMat);
+      m.position.set(x, tip - h, z);
+      m.rotation.y = Math.random() * 6.28;
+      m.scale.setScalar(sc);
+      m.userData.sc = sc;
+      this.group.add(m);
+      L.growth.push(m);
+      this.cones.push({ x, y: tip, z, nx: 0, ny: 1, size: sc * 0.62, t: 1 + Math.random() * 6, hot: 0, told: false, scenery: true, mesh: m });
+      L.nextX += 9;
+    }
+    // they rise with the walls
+    if (L.arriving) for (const m of L.growth) m.scale.y = m.userData.sc * Math.max(0.01, L.fade);
   }
 
   constructor(private g: Game) {
@@ -242,6 +290,7 @@ export class Course {
     this.s = 40;
     this.endX = 0; this.endY = 0;
     this.group.position.set(0, 0, 0);
+    this.cones = [];
     this.extend();
   }
 
@@ -250,8 +299,9 @@ export class Course {
     this.mat?.dispose(); this.backMat?.dispose();
     const fog = this.g.sector.fog;
     const make = style.living ? caveFlesh : caveRock;
-    this.mat = make(style.rock, style.glow, false, fog);
-    this.backMat = make(style.rock, style.glow, true, fog);
+    const molten = !!style.molten;
+    this.mat = make(style.rock, style.glow, false, fog, false, molten);
+    this.backMat = make(style.rock, style.glow, true, fog, false, molten);
     this.fgMat?.dispose();
     this.fgMat = make(style.rock, style.glow, false, fog, true);
   }
@@ -385,6 +435,7 @@ export class Course {
     this.endX = X(def.len); this.endY = Y(def.exitY);
     this.placeForeground(this.pieces[this.pieces.length - 1]);
     if (this.style?.living) this.placePolyps(this.pieces[this.pieces.length - 1]);
+    if (this.style?.molten) this.placeCones(this.pieces[this.pieces.length - 1]);
   }
 
   /**
@@ -445,6 +496,39 @@ export class Course {
         m.scale.setScalar(sc);
         this.group.add(m);
         p.fg.push(m);
+      }
+    }
+  }
+
+  /**
+   * Molten sector: small volcanoes on the rock face, crater level with the edge
+   * (nothing sticks out into the tunnel that the ship can't actually hit).
+   */
+  private placeCones(p: Piece) {
+    if (!p.rock) return;
+    coneMat ??= ember(EMBER.cone);
+    let last = -99;
+    for (const c of p.carves) {
+      const dx = c[2] - c[0], dy = c[3] - c[1], L = Math.hypot(dx, dy);
+      if (L < 3) continue;
+      for (let d = 1 + Math.random() * 3; d < L; d += 5 + Math.random() * 4) {
+        const side = Math.random() < 0.38 ? 1 : -1, sx = dx < 0 ? -side : side;            // more on the floor than the ceiling
+        const nx = -dy / L * sx, ny = dx / L * sx;
+        let x = c[0] + dx * d / L, y = c[1] + dy * d / L, out = false;
+        for (let i = 0; i < 120; i++) { x += nx * 0.12; y += ny * 0.12; if (this.solidW(x, y) > 0) { out = true; break; } }
+        if (!out || Math.abs(x - last) < 4) continue;
+        const geo = coneShapes(), sc = 1.0 + Math.random() * 0.7, h = geo.boundingBox!.max.y * sc, root = h * 0.85;
+        if (this.solidW(x + nx * root, y + ny * root) < root * 0.65) continue;
+        last = x;
+        const m = new THREE.Mesh(geo, coneMat);
+        m.position.set(x + nx * root, y + ny * root, 1.2 + sc * 0.5);
+        m.rotation.set(0, 0, Math.atan2(-ny, -nx) - Math.PI / 2);
+        m.rotateX(0.4);
+        m.rotateY(Math.random() * 6.28);
+        m.scale.setScalar(sc);
+        this.group.add(m);
+        p.fg.push(m);
+        this.cones.push({ x: x + nx * 0.1, y: y + ny * 0.1, z: 1.4 + sc * 0.5 + h * 0.4, nx: -nx, ny: -ny, size: sc, t: 0.5 + Math.random() * 6, hot: 0, told: false, scenery: false, mesh: m });
       }
     }
   }

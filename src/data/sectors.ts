@@ -3,7 +3,7 @@
 import type { CaveStyle } from './caverns';
 
 export interface WaveDef {
-  kind: 'drone' | 'swarm' | 'lancer' | 'spore' | 'jelly' | 'eel' | 'slug';
+  kind: 'drone' | 'swarm' | 'lancer' | 'spore' | 'jelly' | 'eel' | 'slug' | 'cinder' | 'magmite' | 'dart' | 'bomb';
   count: number;
   /** seconds between waves of this kind during the letter phases */
   every: number;
@@ -21,7 +21,7 @@ export interface SectorDef {
   waves: WaveDef[];
   /** What this sector's caves look like and which pieces they're built from. */
   cave: CaveStyle;
-  /** kind = which guardian (game/bossDefs.ts): 'maw' | 'angler' | 'choir' | 'brood'. */
+  /** kind = which guardian (game/bossDefs.ts): 'maw' | 'angler' | 'dragon' | 'brood' (and 'choir', retired). */
   boss: { kind: string; hp: number; tint: number; aggression: number; /** body size on the first loop */ size: number };
 }
 
@@ -54,13 +54,14 @@ export const SECTORS: SectorDef[] = [
     boss: { kind: 'angler', hp: 170, tint: 0xd8ff9a, aggression: 1, size: 1 },
   },
   {
+    // the inside of a volcano: erupting cones, sandworms through the walls, and a dragon at the bottom
     name: 'EMBER REACH',
     nebula: 'nebula_b', planet: 'planet_b', planetTint: 0xffffff,
-    fog: 0x26090f, keyLight: 0xffe2c4, rimLight: 0xff7a4a, enemyTint: 0x6cf0ff,
-    waves: [{ kind: 'swarm', count: 5, every: 10.5 }, { kind: 'drone', count: 2, every: 8 }, { kind: 'spore', count: 3, every: 13 }, { kind: 'lancer', count: 2, every: 17 }],
+    fog: 0x26090f, keyLight: 0xffe2c4, rimLight: 0xff7a4a, enemyTint: 0xffa030,
+    waves: [{ kind: 'cinder', count: 5, every: 10.5 }, { kind: 'magmite', count: 2, every: 8 }, { kind: 'bomb', count: 3, every: 13 }, { kind: 'dart', count: 2, every: 17 }],
     // enclosed volcanic caverns: rust rock, molten veins, a rock wall behind
-    cave: { rock: 0x4a2e28, glow: 0xff6a1a, enclosed: true, pool: ['chamber', 'bunkers', 'winding', 'fork', 'descent', 'pinch', 'climb'], length: 4 },
-    boss: { kind: 'choir', hp: 300, tint: 0x7dff6a, aggression: 1.15, size: 1.15 },
+    cave: { rock: 0x4a2e28, glow: 0xff6a1a, enclosed: true, molten: true, pool: ['chamber', 'bunkers', 'winding', 'fork', 'descent', 'pinch', 'climb'], length: 4 },
+    boss: { kind: 'dragon', hp: 300, tint: 0xffa030, aggression: 1.1, size: 1 },
   },
   {
     name: 'THE OSSUARY',

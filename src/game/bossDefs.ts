@@ -13,7 +13,7 @@ import type { EnemyKind } from './Enemies';
  * do little while it's shut and a lot while it's open. The attacks that open
  * it are the dangerous ones, so the reward for hitting hard is standing in front.
  */
-export type Attack = 'bloom' | 'volley' | 'beam' | 'minions' | 'rain' | 'sweep' | 'lunge' | 'grab' | 'sting' | 'chomp';
+export type Attack = 'bloom' | 'volley' | 'beam' | 'minions' | 'rain' | 'sweep' | 'lunge' | 'grab' | 'sting' | 'chomp' | 'breath';
 
 export interface Zone {
   /** Fixed point in model space (x, y)... */
@@ -48,6 +48,8 @@ export interface BossDef {
   minionSocket?: string;
   /** Fought in a blackout: its lure is the only light, and it can only be hit while lit. */
   lightsOut?: boolean;
+  /** Fire-breather, fought inside the volcano: its shots are lava, and killing it opens the walls. */
+  fire?: boolean;
   minionCount: number;
   /** Animate the model's nodes from the boss state (called every frame). */
   pose(b: Boss, m: ModelInstance, dt: number): void;
@@ -61,7 +63,75 @@ function base(o: THREE.Object3D) {
   return r;
 }
 
+/** Turn a bone about an axis given in MODEL space (wings beat about the body's long axis, whatever way the bone lies). */
+const restQ = new WeakMap<THREE.Object3D, { q: THREE.Quaternion; ax: THREE.Vector3 }>();
+const qa = new THREE.Quaternion();
+function swing(m: ModelInstance, name: string, axis: [number, number, number], ang: number) {
+  const o = m.node(name);
+  if (!o) return;
+  let r = restQ.get(o);
+  if (!r) {
+    // the first pose of a fresh model: every joint is still at rest
+    const toParent = o.parent!.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(m.root.getWorldQuaternion(new THREE.Quaternion()));
+    r = { q: o.quaternion.clone(), ax: new THREE.Vector3(...axis).applyQuaternion(toParent).normalize() };
+    restQ.set(o, r);
+  }
+  o.quaternion.copy(r.q).premultiply(qa.setFromAxisAngle(r.ax, ang));
+}
+
 export const BOSSES: Record<string, BossDef> = {
+  // ------------------------------------------------------------ THE EMBER WYRM
+  // A fire-breathing dragon at the bottom of a volcano. The fire is the fight:
+  // it lights in the chest, climbs the long neck where you can see it coming, and
+  // while it burns the chest plates stand open over the heart.
+  dragon: {
+    name: 'THE EMBER WYRM', model: 'boss_dragon', scale: 1, fightX: 10.4, yRange: [-7.0, 3.0],
+    zones: [
+      { socket: 'core', r: 1.15, mul: 1 },      // heart, behind the chest plates
+      { socket: 'mouth', r: 0.85, mul: 0.55 },
+      { socket: 'eye', r: 1.1, mul: 0.55 },     // head
+      { socket: 'neck', r: 1.0, mul: 0.5 },
+      { at: [1.1, 0.4], r: 1.9, mul: 0.5 },     // chest and back
+      { at: [3.3, 0.2], r: 1.4, mul: 0.5 },     // hips
+      { socket: 'tail_mid', r: 0.8, mul: 0.35 },
+    ],
+    schedule: [
+      ['volley', 'breath', 'minions'],
+      ['breath', 'rain', 'chomp', 'volley', 'minions'],
+      ['breath', 'chomp', 'rain', 'breath', 'volley', 'minions'],
+    ],
+    plates: ['plate_0', 'plate_1', 'plate_2', 'plate_3', 'plate_4', 'plate_5'],
+    fling: /^(plate_|horns$|jaw$|door_|spines$|hook_)/,
+    volleySockets: ['mouth'],
+    rainSockets: ['vent_0', 'vent_1', 'vent_2', 'vent_3'],
+    minion: 'cinder', minionSocket: 'vent_1', minionCount: 4, fire: true,
+    pose(b, m) {
+      const t = b.t;
+      m.root.updateMatrixWorld(true);
+      // wings: slow heavy beats; the tips lag behind and the fingers spread on the way down
+      const beat = Math.sin(t * 2.1), lag = Math.sin(t * 2.1 - 0.9);
+      for (const [s, k] of [['L', 1], ['R', -1]] as const) {
+        swing(m, `wing${s}_0`, [1, 0, 0], k * (beat * 0.26 + 0.05));
+        swing(m, `wing${s}_1`, [1, 0, 0], k * lag * 0.24);
+        for (let i = 0; i < 4; i++) swing(m, `wing${s}_f${i}`, [1, 0, 0], k * Math.sin(t * 2.1 - 1.3 - i * 0.12) * 0.09);
+      }
+      m.root.rotation.y = 0.36 + Math.sin(t * 0.5) * 0.06;
+      m.root.rotation.z += b.lean * 0.7;
+      m.root.position.y += beat * -0.14;                       // each beat lifts it
+      const z = (n: string, a: number) => { const o = m.node(n); if (o) o.rotation.z = base(o).rz + a; };
+      // the neck draws back into an S before anything comes out of the mouth, then whips straight
+      for (let i = 0; i < 5; i++) z(`neck_${i}`, Math.sin(t * 1.1 - i * 0.55) * 0.045 + b.coil * [-0.16, -0.1, 0.04, 0.12, 0.12][i] + b.aim * 0.1);
+      z('head', Math.sin(t * 1.1 - 2.9) * 0.05 + b.aim * 0.5 - b.gape * 0.12);
+      m.node('head')?.scale.setScalar(1.3);
+      z('jaw', 0.03 + b.gape * 0.5 + Math.sin(t * 1.7) * 0.02);
+      for (let i = 0; i < 8; i++) z(`tail_${i}`, Math.sin(t * 1.3 - i * 0.6) * (0.035 + i * 0.012));
+      z('armL_0', Math.sin(t * 2.1 - 0.6) * 0.07); z('armR_0', Math.sin(t * 2.1 - 0.9) * 0.07);
+      z('legL_0', Math.sin(t * 2.1 - 1.2) * 0.06); z('legR_0', Math.sin(t * 2.1 - 1.5) * 0.06);
+      z('door_u', -1.1 * Math.min(1, b.open)); z('door_d', 1.1 * Math.min(1, b.open));
+      for (const l of m.living) { if (l.uFire) l.uFire.value = b.fireUp; l.uFlare.value = 0.08 + Math.min(1, b.open) * 0.12; }
+    },
+  },
+
   // ------------------------------------------------------------ THE LAST LIGHT
   // An anglerfish. The world goes black; every attack begins with its lure
   // flaring, which lights the whole arena (and makes the fish hittable), and

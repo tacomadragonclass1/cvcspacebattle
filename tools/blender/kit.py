@@ -39,6 +39,13 @@ PALETTE = {
     **{f"living_{n}": ((0.25, 0.12, 0.22, 1), 0.0, 0.4, None, 0) for n in ("angler", "lure")},
     "eye_angler": ((0.8, 0.85, 0.7, 1), 0.0, 0.1, None, 0),
     "fang":       ((0.85, 0.85, 0.75, 1), 0.0, 0.1, None, 0),
+    # Ember Reach (dragon.py, ember.py): cracked basalt hides, hot membranes, horn, teeth, eyes
+    **{f"ember_{n}": ((0.16, 0.13, 0.15, 1), 0.0, 0.6, None, 0) for n in ("dragon", "worm", "cinder", "magmite", "dart", "bomb", "vent", "cone")},
+    "wing_dragon": ((0.75, 0.2, 0.06, 1), 0.0, 0.5, None, 0),
+    "wing_cinder": ((0.75, 0.2, 0.06, 1), 0.0, 0.5, None, 0),
+    "horn":       ((0.3, 0.27, 0.28, 1), 0.0, 0.3, None, 0),
+    "tooth":      ((0.9, 0.82, 0.66, 1), 0.0, 0.3, None, 0),
+    **{f"eye_{n}": ((1.0, 0.7, 0.1, 1), 0.0, 0.1, None, 0) for n in ("dragon", "magmite", "dart", "cinder", "vent")},
 }
 
 

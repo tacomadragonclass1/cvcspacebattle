@@ -211,6 +211,15 @@ export class Audio {
     this.tone('sawtooth', 105, 55, 1.4, 0.12, 0.1);
   }
 
+  // --- the volcano
+  /** Something is coming up through the rock: the warning before an eruption or a worm. */
+  rumble(dur = 1.3) { if (this.rate('rumble', 0.6)) { this.noise(dur, 0.3, 90, 240, 1.2); this.tone('sine', 38, 52, dur, 0.3); } }
+  erupt() { if (this.rate('erupt', 0.3)) { this.noise(1.0, 0.4, 1800, 120, 0.8); this.tone('sine', 90, 30, 0.7, 0.4); } }
+  /** Rock breaking open around something huge. */
+  wormBurst() { this.noise(0.7, 0.42, 1400, 90, 0.8); this.tone('sine', 85, 32, 0.6, 0.4); this.tone('sawtooth', 62, 130, 0.8, 0.12, 0.05); this.tone('sawtooth', 140, 58, 0.7, 0.09, 0.35); }
+  /** The long roar of the dragon's fire. */
+  fireBreath(dur: number) { this.noise(dur, 0.5, 700, 1500, 0.7); this.noise(dur * 0.9, 0.22, 3000, 1200, 1.2, 0.05, 'bandpass'); this.tone('sawtooth', 58, 44, dur, 0.16); }
+
   // --- the blackout fight
   /** The lights die: everything winds down, and the music goes under for a while. */
   powerDown(hush = 4) {

@@ -80,6 +80,7 @@ export class Director {
         break;
       case 'warning':
         g.hud.warning(2.6);
+        if (g.sector.cave.molten) g.course.enterLair();      // the volcano closes in around the arena
         g.audio.warning();
         break;
       case 'boss':

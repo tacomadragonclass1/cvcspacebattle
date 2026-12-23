@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { clone as cloneRigged } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { MATERIALS, baseName } from './Materials';
 
 /**
@@ -9,7 +10,7 @@ import { MATERIALS, baseName } from './Materials';
  * so one enemy can flash white on a hit without lighting up all of them.
  * Shader programs are still shared — three.js keys them by material type.
  */
-export const MODEL_FILES = ['player', 'enemy_drone', 'enemy_swarm', 'enemy_limpet', 'enemy_lancer', 'enemy_spore', 'boss', 'boss_choir', 'boss_brood', 'boss_angler', 'living_gazer', 'living_slug', 'living_bell', 'living_eel', 'living_polyps', 'asteroids', 'token', 'capsule'] as const;
+export const MODEL_FILES = ['player', 'enemy_drone', 'enemy_swarm', 'enemy_limpet', 'enemy_lancer', 'enemy_spore', 'boss', 'boss_choir', 'boss_brood', 'boss_angler', 'boss_dragon', 'ember_cinder', 'ember_magmite', 'ember_dart', 'ember_bomb', 'ember_vent', 'ember_cone', 'ember_worm', 'living_gazer', 'living_slug', 'living_bell', 'living_eel', 'living_polyps', 'asteroids', 'token', 'capsule'] as const;
 export type ModelName = (typeof MODEL_FILES)[number];
 
 const cache = new Map<ModelName, THREE.Object3D>();
@@ -34,13 +35,13 @@ export interface ModelInstance {
   node(name: string): THREE.Object3D | undefined;
   flash(amount: number): void;
   /** Living-sector creatures: the shader inputs of every material (gaze, flare...). */
-  living: { uSeed: { value: number }; uFlare: { value: number }; uGaze?: { value: THREE.Vector3 } }[];
+  living: { uSeed: { value: number }; uFlare: { value: number }; uGaze?: { value: THREE.Vector3 }; uFire?: { value: number } }[];
 }
 
 export function instance(name: ModelName, sub?: string): ModelInstance {
   const src = cache.get(name);
   if (!src) throw new Error(`model ${name} not loaded`);
-  let root = src.clone(true);
+  let root = cloneRigged(src);     // (a plain clone would leave a skinned copy tied to the original's bones)
   if (sub) {
     const part = root.getObjectByName(sub);
     if (!part) throw new Error(`${name} has no node ${sub}`);

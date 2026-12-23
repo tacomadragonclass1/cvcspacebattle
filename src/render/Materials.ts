@@ -325,12 +325,12 @@ export function living(l: LivingLook) {
  * game code can make every eye of a creature look at the ship by setting one
  * vector: material.userData.living.uGaze.
  */
-export function livingEye(l: LivingLook, milky = false) {
+export function livingEye(l: LivingLook, milky = false, slit = false) {
   const m = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.12, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.04, envMapIntensity: 1.3 });
   const u = {
     ...livingUniforms(l), uGaze: { value: new THREE.Vector3(-0.62, 0.05, 0.78).normalize() },
     uBody: { value: new THREE.Color(l.body) }, uDeep: { value: new THREE.Color(l.deep) }, uLit: { value: new THREE.Color(l.glow) },
-    ...lamp, uMilky: { value: milky ? 1 : 0 },
+    ...lamp, uMilky: { value: milky ? 1 : 0 }, uSlit: { value: slit ? 1 : 0 },
   };
   m.userData.living = u;
   m.onBeforeCompile = (shader) => {
@@ -342,7 +342,7 @@ export function livingEye(l: LivingLook, milky = false) {
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
         varying vec4 vSkin; varying vec2 vTone; varying vec3 vObj; varying vec3 vObjN;
-        uniform float uTime; uniform float uSeed; uniform float uFlare; uniform vec3 uGaze; uniform vec3 uBody; uniform vec3 uDeep; uniform vec3 uLit; uniform float uMilky;
+        uniform float uTime; uniform float uSeed; uniform float uFlare; uniform vec3 uGaze; uniform vec3 uBody; uniform vec3 uDeep; uniform vec3 uLit; uniform float uMilky; uniform float uSlit;
         ${lampHead}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         vec3 on = normalize(vObjN);
@@ -355,7 +355,7 @@ export function livingEye(l: LivingLook, milky = false) {
         float fib = 0.72 + 0.28 * sin(ang * 23.0 + sin(ang * 7.0) * 2.0);
         float w = fwidth(a) + 0.01;
         float iris = 1.0 - smoothstep(0.74 - w, 0.74 + w, a);
-        float pupil = 1.0 - smoothstep(0.33 - w, 0.33 + w, a + 0.2 * uFlare + 0.03 * sin(uTime * 1.3 + ph));
+        float pupil = 1.0 - smoothstep(0.33 - w, 0.33 + w, mix(a, length(vec2(dot(on, side) * 3.4, dot(on, cross(side, g)) * 0.62)), uSlit) + 0.2 * uFlare + 0.03 * sin(uTime * 1.3 + ph));
         vec3 white = mix(vec3(0.95, 0.86, 0.72), uBody, smoothstep(0.8, 1.7, a) * 0.75);
         vec3 ring = mix(uLit, vec3(1.0, 0.45, 0.08), smoothstep(0.3, 0.72, a)) * fib;
         ring *= 1.0 - 0.75 * smoothstep(0.62, 0.74, a);
@@ -401,6 +401,190 @@ export function fangGlass() {
         if (uLamp.w > 0.001) totalEmissiveRadiance += uLampColor * uLamp.w * (rimT * 0.28 + 0.1 * vLen) * vLen * diffuseColor.rgb;`);
   };
   m.customProgramCacheKey = () => 'fang-glass';
+  return m;
+}
+
+// ================================================================ things made of fire
+/**
+ * Ember Reach's creatures (tools/blender/dragon.py, ember.py): black volcanic
+ * hide over something molten. Same painted vertices as `living`, different
+ * meaning of glow: here it is lava, and it runs from dull red to yellow-white.
+ *
+ * uFire is how far the fire has climbed (0 chest .. 1 lips, along uv.y); below 0 = none.
+ */
+export interface EmberLook extends LivingLook {
+  /** The cool light on the edges: what keeps a black creature readable on a dark wall. */
+  rim: number;
+  /** Size of the cracks' cells (cells per unit) and how bright they are at rest. */
+  cell: number; crack: number;
+  /** Fine scales per unit (0 = none). */
+  scales: number;
+}
+export const EMBER: Record<'dragon' | 'worm' | 'cinder' | 'magmite' | 'dart' | 'bomb' | 'vent' | 'cone', EmberLook> = {
+  dragon: { deep: 0x08070d, body: 0x3a3340, tip: 0x8a6a58, glow: 0xff6a14, rim: 0x7f9cff, cell: 1.5, crack: 0.5, scales: 3.6, sway: 0, swim: 0, squeeze: 0, breathe: 0.03 },
+  worm: { deep: 0x120a0a, body: 0x4c3024, tip: 0xa87a50, glow: 0xff7a1a, rim: 0x7486c8, cell: 1.3, crack: 0.8, scales: 0, sway: 0.05, swim: 0, squeeze: 0, breathe: 0.03 },
+  cinder: { deep: 0x0a0810, body: 0x3c3644, tip: 0xb08a70, glow: 0xffa02a, rim: 0x9fb4ff, cell: 3.0, crack: 0.9, scales: 0, sway: 0.1, swim: 0, squeeze: 0, breathe: 0.02 },
+  magmite: { deep: 0x0a0810, body: 0x443c48, tip: 0xa88670, glow: 0xff8a1c, rim: 0x9fb4ff, cell: 2.6, crack: 0.9, scales: 0, sway: 0.08, swim: 0, squeeze: 0, breathe: 0.03 },
+  dart: { deep: 0x0a0810, body: 0x3a3444, tip: 0xc09a7c, glow: 0xffb03a, rim: 0x9fb4ff, cell: 3.0, crack: 0.9, scales: 0, sway: 0.08, swim: 0.1, squeeze: 0, breathe: 0.01 },
+  bomb: { deep: 0x0c0810, body: 0x4a3e42, tip: 0xb08468, glow: 0xff7a14, rim: 0x9fb4ff, cell: 2.2, crack: 1.1, scales: 0, sway: 0.03, swim: 0, squeeze: 0, breathe: 0.06 },
+  vent: { deep: 0x0c0a10, body: 0x4a4048, tip: 0xb89072, glow: 0xff8a1c, rim: 0x9fb4ff, cell: 2.4, crack: 0.9, scales: 0, sway: 0.08, swim: 0, squeeze: 0, breathe: 0.04 },
+  // scenery: cooler than anything that can hurt you
+  cone: { deep: 0x100a0c, body: 0x4a322c, tip: 0x6a463a, glow: 0xff5a10, rim: 0x6a4a50, cell: 1.0, crack: 0.5, scales: 0, sway: 0, swim: 0, squeeze: 0, breathe: 0 },
+};
+
+const emberNoise = /* glsl */ `
+  float lh(vec3 p) { return fract(sin(dot(p, vec3(12.9, 78.2, 37.7))) * 43758.5); }
+  float ln(vec3 p) {
+    vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(mix(lh(i), lh(i + vec3(1,0,0)), f.x), mix(lh(i + vec3(0,1,0)), lh(i + vec3(1,1,0)), f.x), f.y),
+               mix(mix(lh(i + vec3(0,0,1)), lh(i + vec3(1,0,1)), f.x), mix(lh(i + vec3(0,1,1)), lh(i + vec3(1,1,1)), f.x), f.y), f.z);
+  }
+  // cooling plates: x = distance to the nearest crack, y = which plate, z = distance to its middle (8 cells, not 27)
+  vec3 lplate(vec3 p) {
+    vec3 b = floor(p); float d1 = 9.0, d2 = 9.0, id = 0.0;
+    for (int k = 0; k < 8; k++) {
+      vec3 g = b + vec3(float(k & 1), float((k >> 1) & 1), float((k >> 2) & 1));
+      float h = lh(g);
+      float d = length(g + (vec3(h, fract(h * 17.3), fract(h * 57.7)) - 0.5) * 0.62 - p);
+      if (d < d1) { d2 = d1; d1 = d; id = h; } else if (d < d2) d2 = d;
+    }
+    return vec3(d2 - d1, id, d1);
+  }
+  // the same, and also the way out from the plate's middle: domed plates with no screen-space derivatives
+  vec3 lplateDir(vec3 p, out vec3 away) {
+    vec3 b = floor(p); float d1 = 9.0, d2 = 9.0, id = 0.0; away = vec3(0.0);
+    for (int k = 0; k < 8; k++) {
+      vec3 g = b + vec3(float(k & 1), float((k >> 1) & 1), float((k >> 2) & 1));
+      float h = lh(g);
+      vec3 v = p - g - (vec3(h, fract(h * 17.3), fract(h * 57.7)) - 0.5) * 0.62;
+      float d = length(v);
+      if (d < d1) { d2 = d1; d1 = d; id = h; away = v; } else if (d < d2) d2 = d;
+    }
+    return vec3(d2 - d1, id, d1);
+  }
+  // lava by temperature: dull red, orange, yellow-white
+  vec3 lava(vec3 lit, float k) { return lit * mix(vec3(0.75, 0.25, 0.2), vec3(1.0), smoothstep(0.0, 0.7, k)) * k + vec3(1.0, 0.75, 0.35) * smoothstep(0.75, 1.7, k) * k * 0.6; }`;
+
+export function ember(l: EmberLook) {
+  const m = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.42, metalness: 0.15, clearcoat: 0.6, clearcoatRoughness: 0.35, envMapIntensity: 0.9 });
+  const u = {
+    ...livingUniforms(l), uFire: { value: -1 }, uCrack: { value: new THREE.Vector3(l.cell, l.crack, l.scales) },
+    uDeep: { value: new THREE.Color(l.deep) }, uBody: { value: new THREE.Color(l.body) }, uTip: { value: new THREE.Color(l.tip) },
+    uLit: { value: new THREE.Color(l.glow) }, uRim: { value: new THREE.Color(l.rim) },
+  };
+  m.userData.living = u;
+  m.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, u);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\n' + livingMotion)
+      .replace('#include <begin_vertex>', `vec3 transformed = livingMove(position, normal);
+        vSkin = color; vTone = vec2(uv.x, 1.0 - uv.y);     // (glTF turns v upside down)
+         vObj = position; vObjN = normal;`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+        varying vec4 vSkin; varying vec2 vTone; varying vec3 vObj; varying vec3 vObjN;
+        uniform float uTime, uSeed, uFlare, uFire; uniform vec3 uCrack; uniform vec3 uDeep, uBody, uTip, uLit, uRim;
+        ${emberNoise}
+        uniform mat3 normalMatrix;`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        vec3 pl = lplate(vObj * uCrack.x + (ln(vObj * uCrack.x * 1.3) - 0.5) * 0.5);
+        float px = length(fwidth(vObj)) * uCrack.x;
+        float wc = max(0.09, px * 1.6);
+        float line = 1.0 - smoothstep(wc * 0.25, wc, pl.x);
+        float mott = ln(vObj * uCrack.x * 3.3);
+        vec3 skin = mix(uBody, uDeep, 0.25 + 0.5 * pl.y - 0.35 * mott);
+        skin = mix(skin, uTip, smoothstep(0.15, 1.0, vTone.x) * (0.75 + 0.25 * mott));
+        skin *= mix(vec3(0.25), vec3(1.0), smoothstep(0.1, 0.75, vSkin.r)) * (1.0 - line * 0.8);
+        skin *= 1.0 - 0.5 * smoothstep(0.2, 0.7, vSkin.b);
+        // small overlapping scales inside the plates; they fade out before they get smaller than a few pixels
+        vec3 dome = vec3(0.0);
+        if (uCrack.z > 0.0) {
+          vec3 away;
+          vec3 sc = lplateDir(vObj * uCrack.z * vec3(0.8, 1.15, 1.15), away);
+          float fine = 1.0 - smoothstep(0.12, 0.34, px / uCrack.x * uCrack.z);
+          dome = away * (0.95 * fine * (1.0 - 0.8 * smoothstep(0.1, 0.5, vSkin.b)));
+          skin *= 1.0 + (sc.y - 0.5) * 0.35 * fine;
+          skin *= mix(1.0, 0.4, (1.0 - smoothstep(0.02, 0.2, sc.x)) * fine);
+        }
+        diffuseColor.rgb = skin;`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        {
+          vec3 on = normalize(vObjN);
+          normal = normalize(normal + normalMatrix * (dome - on * dot(dome, on)) / max(length(normalMatrix[0]), 1e-6));
+        }`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = clamp(0.32 + 0.35 * mott + line * 0.3, 0.0, 1.0);')
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        float face = saturate(dot(normal, normalize(vViewPosition)));
+        totalEmissiveRadiance += uRim * pow(1.0 - face, 2.6) * (0.16 + 0.3 * smoothstep(-0.2, 0.9, vObjN.y));
+        // heat wanders under the hide: a few cracks open, glow, and cool again
+        float wander = smoothstep(0.42, 0.75, ln(vObj * 0.55 + vec3(0.0, -uTime * 0.16, uSeed * 40.0)));
+        float hot = line * uCrack.y * (0.12 + 1.3 * wander) * (1.0 - 0.6 * vTone.x);
+        // painted lava, slowly churning
+        float churn = 0.65 + 0.35 * sin(uTime * 1.9 + uSeed * 40.0 + ln(vObj * 2.4 + uTime * 0.3) * 6.0);
+        hot += pow(vSkin.b, 2.0) * (0.75 + 0.5 * churn);
+        hot *= 1.0 + uFlare * 0.7;
+        // fire on its way up the throat: everything soft lights up as it passes
+        float climb = (1.0 - smoothstep(uFire - 0.02, uFire + 0.12, vTone.y)) * step(0.0, uFire) * step(0.02, vTone.y);
+        float front = exp(-pow((vTone.y - uFire) * 7.0, 2.0)) * step(0.0, uFire) * step(0.02, vTone.y);
+        hot += (climb * 0.7 + front * 1.6) * (vSkin.b * 0.75 + line * 0.35);
+        totalEmissiveRadiance += lava(uLit, hot) * 1.9;`);
+  };
+  m.customProgramCacheKey = () => 'ember-skin';
+  return m;
+}
+
+/** Wing leather with fire behind it: dark ribs and veins, a burning, ragged edge. uv.x = root .. edge. */
+export function emberWing(l: EmberLook) {
+  const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6, metalness: 0, envMapIntensity: 0.5, side: THREE.DoubleSide });
+  const u = { ...livingUniforms({ ...l, sway: 0.5, breathe: 0 }), uFire: { value: -1 }, uDeep: { value: new THREE.Color(l.deep) }, uLit: { value: new THREE.Color(l.glow) }, uRim: { value: new THREE.Color(l.rim) } };
+  m.userData.living = u;
+  m.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, u);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\n' + livingMotion)
+      .replace('#include <begin_vertex>', `vec3 transformed = livingMove(position, normal);
+        vSkin = color; vTone = uv; vObj = position; vObjN = normal;`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+        varying vec4 vSkin; varying vec2 vTone; varying vec3 vObj; varying vec3 vObjN;
+        uniform float uTime, uSeed, uFlare, uFire; uniform vec3 uDeep, uLit, uRim;
+        ${emberNoise}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        float mott = ln(vObj * 1.1) * 0.65 + ln(vObj * 6.0) * 0.35;
+        float rag = 0.955 - 0.16 * pow(ln(vObj * 2.3 + 5.0), 2.0) - 0.05 * ln(vObj * 7.0);
+        if (vTone.x > rag) discard;
+        float vein = 1.0 - smoothstep(0.015, 0.05 + fwidth(mott) * 1.5, abs(mott - 0.5));
+        diffuseColor.rgb = mix(vec3(0.16, 0.03, 0.03), uDeep, 0.35 + 0.4 * mott);`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        // light from behind, strongest where the skin is stretched thin
+        float thin = smoothstep(0.05, 0.75, vTone.x);
+        vec3 back = mix(vec3(0.05, 0.006, 0.014), vec3(0.6, 0.085, 0.012), thin * thin * (0.3 + 0.95 * mott));
+        totalEmissiveRadiance += back * (1.0 - vein * 0.3) * (0.55 + uFlare * 0.9);
+        float burn = smoothstep(0.075, 0.0, rag - vTone.x);
+        totalEmissiveRadiance += lava(uLit, burn * (0.75 + 0.35 * sin(uTime * 2.0 + vObj.x * 3.0)) + pow(vSkin.b, 2.0) * 0.5) * 1.3;
+        totalEmissiveRadiance += uRim * pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 3.0) * 0.1;`);
+  };
+  m.customProgramCacheKey = () => 'ember-wing';
+  return m;
+}
+
+/** Horn, claw and tooth: root colour to tip colour along u, with growth rings. */
+export function horned(root: number, tip: number) {
+  const m = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.35, metalness: 0.05, clearcoat: 0.8, clearcoatRoughness: 0.25, envMapIntensity: 1.1 });
+  const u = { uRoot: { value: new THREE.Color(root) }, uEnd: { value: new THREE.Color(tip) } };
+  m.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, u);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying float vLen;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLen = uv.x;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vLen; uniform vec3 uRoot, uEnd;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        diffuseColor.rgb = mix(uRoot, uEnd, smoothstep(0.1, 1.0, vLen)) * (0.86 + 0.14 * sin(vLen * 60.0));`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        totalEmissiveRadiance += vec3(0.5, 0.62, 1.0) * pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 3.0) * 0.22;`);
+  };
+  m.customProgramCacheKey = () => 'horned';
   return m;
 }
 
@@ -472,6 +656,11 @@ export const MATERIALS: Record<string, MatFactory> = {
   living_polyp: () => living(LIVING.polyp),
   eye_eel: () => livingEye(LIVING.eel),
   eye_slug: () => livingEye(LIVING.slug),
+  ...Object.fromEntries(Object.entries(EMBER).map(([k, l]) => [`ember_${k}`, () => ember(l)])),
+  ...Object.fromEntries((['dragon', 'cinder'] as const).map((k) => [`wing_${k}`, () => emberWing(EMBER[k])])),
+  ...Object.fromEntries((['dragon', 'cinder', 'magmite', 'dart', 'vent'] as const).map((k) => [`eye_${k}`, () => livingEye({ ...EMBER[k], glow: 0xffd23a, body: 0x2a2028 }, false, true)])),
+  horn: () => horned(0x121016, 0xb9a48e),
+  tooth: () => horned(0x5a3524, 0xf0dfc0),
   crystal: () => new THREE.MeshBasicMaterial({ color: hdr(0xbfe8ff, 2.0) }),
 };
 
@@ -501,17 +690,22 @@ export function baseName(name: string) { return name.replace(/\.\d+$/, ''); }
  *    bioluminescent nodules in the plates near it. (Thin glowing isolines
  *    used to wander across everything and read as stray lines in space.)
  */
-export function caveRock(rock: number, glow: number, back = false, fog = 0x0e1236, fg = false) {
+/** `molten`: the volcano's rock. Lava shows in the cracks near the edge, and falls down the back wall (which can fade: userData.fade). */
+export function caveRock(rock: number, glow: number, back = false, fog = 0x0e1236, fg = false, molten = false) {
+  const falls = molten && back;
   const m = new THREE.MeshStandardMaterial({
     color: new THREE.Color(rock).multiplyScalar(back ? 0.6 : fg ? 0.35 : 1), roughness: 0.9, metalness: 0.02,
-    envMapIntensity: 0.35,
+    envMapIntensity: 0.35, transparent: falls,
   });
+  const uFade = { value: 1 };
+  if (falls) m.userData.fade = uFade;
   const uGlow = { value: new THREE.Color(glow) };
   const uFog = { value: new THREE.Color(fog) };
   m.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = plasmaTime;
     shader.uniforms.uGlow = uGlow;
     shader.uniforms.uFog = uFog;
+    if (falls) shader.uniforms.uFade = uFade;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
         varying vec3 vRockPos; attribute float aLip; attribute float aIn; varying float vLip; varying float vIn;`)
@@ -520,7 +714,7 @@ export function caveRock(rock: number, glow: number, back = false, fog = 0x0e123
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
         varying vec3 vRockPos; varying float vLip; varying float vIn;
-        uniform float uTime; uniform vec3 uGlow; uniform vec3 uFog;
+        uniform float uTime; uniform vec3 uGlow; uniform vec3 uFog;${falls ? ' uniform float uFade;' : ''}
         float rh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
         vec2 rh2(vec2 p) { return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
         float rn(vec2 p) {
@@ -569,6 +763,7 @@ export function caveRock(rock: number, glow: number, back = false, fog = 0x0e123
         }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         vec3 rc; float rockHt = rockH(rc);
+        float crackX = rc.x;
         float deep = clamp((0.5 - vRockPos.z) / 9.0, 0.0, 1.0);
         rc.x = mix(rc.x, 1.0, deep * 0.8);              // cracks fade with depth: the back wall stays calm
         rockHt = mix(rockHt, 0.6, deep * 0.8);
@@ -584,14 +779,34 @@ export function caveRock(rock: number, glow: number, back = false, fog = 0x0e123
         // bioluminescent nodules: a few plates near the edge glow softly at their centre
         float near = 1.0 - smoothstep(0.05, 0.4, vIn);
         float nod = step(0.93, rc.y) * (1.0 - smoothstep(0.04, 0.11, rc.z)) * near * step(-1.0, vRockPos.z);
-        totalEmissiveRadiance += uGlow * nod * 1.4 * (0.6 + 0.4 * sin(uTime * 2.3 + rc.y * 40.0));`)
+        totalEmissiveRadiance += uGlow * nod * 1.4 * (0.6 + 0.4 * sin(uTime * 2.3 + rc.y * 40.0));
+        ${molten && !back ? `
+        // lava in the cracks: only some of them, only near the edge, breathing slowly
+        float seam = 1.0 - smoothstep(0.0, max(0.045, fwidth(crackX) * 1.5), crackX);
+        float where = smoothstep(0.48, 0.72, rn(vRockPos.xy * 0.22 + 3.0)) * (1.0 - smoothstep(0.15, 0.6, vIn)) * (1.0 - deep);
+        totalEmissiveRadiance += vec3(1.5, 0.36, 0.04) * seam * where * (0.75 + 0.25 * sin(uTime * 0.9 + vRockPos.x * 0.3));` : ''}`)
       .replace('#include <tonemapping_fragment>', `
         // depth: deeper surfaces and the far bulk sink into the sector's fog
         float sink = clamp((0.5 - vRockPos.z) / 9.0, 0.0, 1.0);
         gl_FragColor.rgb = mix(gl_FragColor.rgb, uFog * 0.7, clamp(sink * 0.85 + vIn * 0.25, 0.0, 0.92));
+        ${falls ? `
+        // lava falls: a few slow, wandering streams, dimmer than anything that can hurt you
+        vec2 lp = vRockPos.xy;
+        float wob = (rn(vec2(lp.x * 0.1, lp.y * 0.13)) - 0.5) * 6.0 + (rn(lp * 0.45) - 0.5) * 1.2;
+        float lane = (lp.x + wob) / 11.0, li = floor(lane), lh = rh(vec2(li, 2.3));
+        float wide = 0.022 + 0.034 * rh(vec2(li, 8.1)) + 0.02 * rn(vec2(li * 7.0, lp.y * 0.35));
+        float off = abs(lane - li - 0.5);
+        float stream = (1.0 - smoothstep(wide * 0.55, wide, off)) * step(0.45, lh);
+        float halo = (1.0 - smoothstep(0.0, wide * 4.5, off)) * step(0.45, lh);
+        if (halo > 0.0) {
+        float run = rn(vec2(lp.x * 1.7, lp.y * 0.55 + uTime * 1.1 + li * 9.0)) * 0.6 + rn(vec2(lp.x * 3.6, lp.y * 1.3 + uTime * 1.9)) * 0.4;
+        gl_FragColor.rgb += (vec3(0.19, 0.022, 0.003) * (0.3 + run) + vec3(0.17, 0.05, 0.006) * smoothstep(0.55, 0.85, run)) * stream
+          + vec3(0.055, 0.009, 0.002) * halo * halo;
+        }
+        gl_FragColor.a = uFade;` : ''}
         #include <tonemapping_fragment>`);
   };
-  m.customProgramCacheKey = () => 'cave-rock-v2';
+  m.customProgramCacheKey = () => molten ? `cave-molten-${back}` : 'cave-rock-v2';
   return m;
 }
 

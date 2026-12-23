@@ -69,8 +69,8 @@ Boss.ts is the engine (health, attack timing, shedding sight words, death);
 bossDefs.ts describes each creature: model, hit zones (fixed or following a
 socket on a moving part), attack cycle per health phase, and a pose function.
 Each guards a core behind something that opens (`open`: jaws / ribcage / shell).
-Sector 1 The Maw, 2 The Last Light (anglerfish, below), 3 The Hollow Choir
-(organ-pipe rain, rib doors, skull beam), 4 The Brood Mother (lunging heads, tail
+Sector 1 The Maw, 2 The Last Light (anglerfish, below), 3 The Ember Wyrm
+(fire-breathing dragon, below), 4 The Brood Mother (lunging heads, tail
 sweep, births spore mines).
 
 The Last Light sets `lightsOut`: the arena goes black (`render/Darkness.ts`), the
@@ -95,3 +95,25 @@ and planet textures.
 `window.__game` is a permanent inspection handle. Dev URL flags: `?cave=fork`
 (that piece first), `?sector=2` (start in sector 2). `tools/test/shot.mjs` drives a
 headless Chrome over DevTools and screenshots (frame rate is NOT measurable there).
+
+## Ember Reach: the volcano (sector 3)
+
+`cave.molten` in `sectors.ts` switches the whole theme on:
+
+- **Rock** - `caveRock(..., molten)`: lava in the wall cracks, slow lava falls on the
+  back wall. Both are kept dimmer than anything that can hurt.
+- **Volcanoes** - `Course.placeCones` grows them, `game/Volcano.ts` runs them: a 1.4 s
+  rumble and glow, then an eruption. Thin sparks are scenery; round white-hearted
+  `lava` shots hurt. During a letter choice, in shafts and in dead ends: sparks only.
+- **Sandworms** - `game/Worms.ts`: a body laid along a curve in WORLD units (no
+  shifting needed). 1.5 s of dust at the break-out point first. One at a time, never
+  launched during a letter choice.
+- **Enemies** - cinder, magmite, dart, bomb and vent play the roles of swarm, drone,
+  lancer, spore and limpet (`ROLE` in `Enemies.ts`).
+- **The Ember Wyrm** - `BOSSES.dragon`, `fire: true`. The `breath` attack in `Boss.ts`
+  lights in the chest and climbs the neck (`fireUp`); the heart is bare meanwhile.
+  `Course.enterLair` fades the hall in when the warning starts. Its death throbs
+  slowly on purpose: never strobe the screen.
+
+Models: `tools/blender/dragon.py`, `ember.py`, `rig.py` (bones). The Hollow Choir is
+no longer used by a sector but is still in `BOSSES`.

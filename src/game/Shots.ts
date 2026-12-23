@@ -3,7 +3,7 @@ import type { Game } from './Game';
 import { Shape } from '../fx/Sprites';
 import { ARENA, PLAY } from '../render/Stage';
 
-export type ShotKind = 'basic' | 'laser' | 'scatter' | 'bubble' | 'orb' | 'needle';
+export type ShotKind = 'basic' | 'laser' | 'scatter' | 'bubble' | 'orb' | 'needle' | 'lava' | 'fireball';
 
 export interface Shot {
   team: 'player' | 'enemy';
@@ -26,7 +26,11 @@ const LOOK: Record<ShotKind, { c: THREE.Color; len: number; wid: number; shape: 
   bubble:  { c: new THREE.Color(1.0, 0.35, 0.85), len: 1.6, wid: 1.6, shape: Shape.Orb, k: 1.6 },
   orb:     { c: new THREE.Color(1.0, 0.2, 0.65), len: 0.75, wid: 0.75, shape: Shape.Orb, k: 3.0 },
   needle:  { c: new THREE.Color(1.0, 0.5, 0.15), len: 1.1, wid: 0.32, shape: Shape.Bolt, k: 3.2 },
+  // the volcano's: molten blobs. White-hot in the middle so they stand out from the lava in the walls
+  lava:    { c: new THREE.Color(1.0, 0.42, 0.06), len: 0.8, wid: 0.8, shape: Shape.Orb, k: 3.2 },
+  fireball:{ c: new THREE.Color(1.0, 0.36, 0.04), len: 1.35, wid: 1.35, shape: Shape.Orb, k: 3.0 },
 };
+const isLava = (k: ShotKind) => k === 'lava' || k === 'fireball';
 
 export class Shots {
   list: Shot[] = [];
@@ -59,7 +63,7 @@ export class Shots {
       // rock stops every shot (a small spark where it hits)
       if (!dead && rocky && g.course.solid(s.x, s.y) > 0) {
         dead = true;
-        g.particles.burst(s.x, s.y, s.team === 'player' ? 0x9fe8ff : 0xff7ad0, 2, 5, 0.15, 0.25);
+        g.particles.burst(s.x, s.y, s.team === 'player' ? 0x9fe8ff : isLava(s.kind) ? 0xffa040 : 0xff7ad0, 2, 5, 0.15, 0.25);
       }
       if (!dead) {
         if (s.team === 'player') {
@@ -102,6 +106,10 @@ export class Shots {
       const pulse = 1 + Math.sin(s.age! * 18) * 0.12;
       sp.push(s.x, s.y, 0.4, L.len * 1.9 * pulse, L.wid * 1.9 * pulse, rot, L.c.r * 1.4, L.c.g * 1.4, L.c.b * 1.4, 0.75, L.shape);
       sp.push(s.x, s.y, 0.45, L.len, L.wid, rot, L.c.r * L.k, L.c.g * L.k, L.c.b * L.k, 1, L.shape);
+      if (isLava(s.kind)) {
+        sp.push(s.x, s.y, 0.5, L.len * 0.5, L.wid * 0.5, 0, 5, 4.2, 2.6, 1, Shape.Orb);
+        if (Math.random() < (s.kind === 'fireball' ? 0.7 : 0.22)) this.g.particles.emit(s.x, s.y, 0.2, -s.vx * 0.05 + Math.random() - 0.5, -s.vy * 0.05 + Math.random() - 0.5, 0.4, L.len * 0.45, 0xff7a1c, 1.1, Shape.Orb, { grow: -0.6 });
+      }
       return;
     }
     sp.push(s.x, s.y, 0.4, L.len, L.wid, rot, L.c.r * L.k, L.c.g * L.k, L.c.b * L.k, 1, L.shape);

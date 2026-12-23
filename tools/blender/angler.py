@@ -359,6 +359,7 @@ def plan_teeth():
     return up, lo
 
 
-reset()
-R = angler()
-export("public/models/boss_angler.glb", export_vertex_color="ACTIVE", export_all_vertex_colors=False)
+if __name__ == "__main__":
+    reset()
+    R = angler()
+    export("public/models/boss_angler.glb", export_vertex_color="ACTIVE", export_all_vertex_colors=False)

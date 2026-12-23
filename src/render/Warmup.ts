@@ -45,6 +45,7 @@ export async function warmUp(stage: Stage, rt: THREE.WebGLRenderTarget, caveStyl
   geo.setAttribute('aIn', new THREE.Float32BufferAttribute([0, 0, 0], 1));
   for (const [back, fg] of [[false, false], [true, false], [false, true]] as const) {
     group.add(new THREE.Mesh(geo, caveRock(caveStyle.rock, caveStyle.glow, back, fog, fg)));
+    group.add(new THREE.Mesh(geo, caveRock(caveStyle.rock, caveStyle.glow, back, fog, fg, true)));
     group.add(new THREE.Mesh(geo, caveFlesh(caveStyle.rock, caveStyle.glow, back, fog, fg)));
   }
 

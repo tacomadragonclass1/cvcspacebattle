@@ -65,6 +65,7 @@ async function boot() {
       if (spin) ang = now / 3000;
       plasmaTime.value = now / 1000;            // living creatures move here too
       m.root.rotation.set(0.25, ang, 0);
+      m.root.position.set(0, 0, 0);
       (globalThis as any).__pose?.(m, now / 1000);
       // ?lamp=1 : seen by its own lure, in the dark
       if (params.has('lamp')) {
@@ -73,7 +74,6 @@ async function boot() {
         m.socket('lure')?.getWorldPosition(D.pos);
         for (const l of m.living) l.uFlare.value = D.power;
       }
-      m.root.position.set(0, 0, 0);
       game.backdrop.update(1 / 60);
       game.render(1 / 60);
       requestAnimationFrame(loop);

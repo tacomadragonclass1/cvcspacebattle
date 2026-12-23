@@ -4,14 +4,23 @@ import { instance, ModelInstance, ModelName, socketWorld } from '../render/Model
 import { livingStroke, moltenRock } from '../render/Materials';
 import { Shape } from '../fx/Sprites';
 import { ARENA, PLAY } from '../render/Stage';
+import type { ShotKind } from './Shots';
 import { SCROLL } from './Course';
 
 export type EnemyKind = 'drone' | 'swarm' | 'rock' | 'limpet' | 'lancer' | 'spore'
   /** the living sector */
-  | 'jelly' | 'eel' | 'slug' | 'gazer';
+  | 'jelly' | 'eel' | 'slug' | 'gazer'
+  /** the volcano */
+  | 'cinder' | 'magmite' | 'dart' | 'bomb' | 'vent';
+
+/** The volcano's creatures fly like their machine cousins; only the bodies differ. */
+const ROLE: Partial<Record<EnemyKind, EnemyKind>> = { cinder: 'swarm', magmite: 'drone', dart: 'lancer', bomb: 'spore', vent: 'limpet' };
+const roleOf = (k: EnemyKind) => ROLE[k] ?? k;
 
 export interface Enemy {
   kind: EnemyKind;
+  /** How it behaves (see ROLE); `kind` is what it looks like. */
+  role: EnemyKind;
   model: ModelInstance;
   x: number; y: number; vx: number; vy: number;
   r: number; hp: number; maxHp: number;
@@ -34,15 +43,21 @@ const STATS: Record<EnemyKind, { hp: number; r: number; score: number; scale: nu
   eel: { hp: 2, r: 0.7, score: 60, scale: 0.8 },
   slug: { hp: 8, r: 1.15, score: 180, scale: 0.95 },
   gazer: { hp: 6, r: 1.05, score: 200, scale: 0.95 },
+  cinder: { hp: 2, r: 0.75, score: 60, scale: 0.85 },
+  magmite: { hp: 7, r: 1.1, score: 150, scale: 0.95 },
+  dart: { hp: 4, r: 0.7, score: 180, scale: 0.85 },
+  bomb: { hp: 3, r: 1.0, score: 120, scale: 0.9 },
+  vent: { hp: 6, r: 1.05, score: 200, scale: 0.95 },
 };
 const MODEL: Record<Exclude<EnemyKind, 'rock'>, ModelName> = {
   drone: 'enemy_drone', swarm: 'enemy_swarm', limpet: 'enemy_limpet', lancer: 'enemy_lancer', spore: 'enemy_spore',
   jelly: 'living_bell', eel: 'living_eel', slug: 'living_slug', gazer: 'living_gazer',
+  cinder: 'ember_cinder', magmite: 'ember_magmite', dart: 'ember_dart', bomb: 'ember_bomb', vent: 'ember_vent',
 };
 /** Creatures: no eye-lamp or engine exhaust sprites; their light is in their skin. */
-const CREATURES = new Set<EnemyKind>(['jelly', 'eel', 'slug', 'gazer']);
+const CREATURES = new Set<EnemyKind>(['jelly', 'eel', 'slug', 'gazer', 'cinder', 'magmite', 'dart', 'bomb', 'vent']);
 /** Kinds that fly freely (and slide along cave walls instead of passing through them). */
-const FLYERS = new Set<EnemyKind>(['drone', 'swarm', 'lancer', 'spore', 'jelly', 'eel', 'slug']);
+const FLYERS = new Set<EnemyKind>(['drone', 'swarm', 'lancer', 'spore', 'jelly', 'eel', 'slug', 'cinder', 'magmite', 'dart', 'bomb']);
 
 const tmp = new THREE.Vector3();
 const tint = new THREE.Color();
@@ -50,11 +65,15 @@ const quat = new THREE.Quaternion();
 
 export class Enemies {
   list: Enemy[] = [];
-  private pools: Record<EnemyKind, ModelInstance[]> = { drone: [], swarm: [], rock: [], limpet: [], lancer: [], spore: [], jelly: [], eel: [], slug: [], gazer: [] };
+  private pools: Record<EnemyKind, ModelInstance[]> = { drone: [], swarm: [], rock: [], limpet: [], lancer: [], spore: [], jelly: [], eel: [], slug: [], gazer: [], cinder: [], magmite: [], dart: [], bomb: [], vent: [] };
   /** Sector tint for eye/core glows. */
   coreColor = new THREE.Color(0xff3fb4);
 
   constructor(private g: Game) {}
+
+  /** What this sector's enemies spit, and the colour of the sparks when one is hit. */
+  private get orb(): ShotKind { return this.g.sector.cave.molten ? 'lava' : 'orb'; }
+  private get spark() { return this.g.sector.cave.molten ? 0xffa040 : 0xff7ad0; }
 
   private take(kind: EnemyKind): ModelInstance {
     const m = this.pools[kind].pop() ?? (kind === 'rock'
@@ -81,7 +100,7 @@ export class Enemies {
     const model = this.take(kind);
     const hpScale = 1 + this.g.loop * 0.35;
     const e: Enemy = {
-      kind, model, x, y, vx: 0, vy: 0, r: st.r, hp: st.hp * hpScale, maxHp: st.hp * hpScale,
+      kind, role: roleOf(kind), model, x, y, vx: 0, vy: 0, r: st.r, hp: st.hp * hpScale, maxHp: st.hp * hpScale,
       t: 0, delay: 0, baseY: y, amp: 0, freq: 1, phase: 0, hoverX: 9, fireT: 1.5 + Math.random(),
       flash: 0, spin: new THREE.Vector3(), score: st.score, alive: true, nx: 0, ny: 1, state: 0, st: 0, aim: 0, ...extra,
     };
@@ -98,11 +117,11 @@ export class Enemies {
 
   /** A wave: the Director asks for "3 drones" or "6 swarm", the shape is decided here. */
   wave(kind: EnemyKind, count: number) {
-    const g = this.g, c = g.course;
+    const g = this.g, c = g.course, role = roleOf(kind);
     const x0 = PLAY.halfW + 3;
     const lim = ARENA.halfH - 2;
     const at = (x: number, y: number, room = 1.3) => c.openY(x, THREE.MathUtils.clamp(y, -lim, lim), room);
-    if (kind === 'swarm' || kind === 'eel') {
+    if (role === 'swarm' || kind === 'eel') {
       const want = (Math.random() * 2 - 1) * 7;
       const baseY = at(x0, want, 2);
       if (baseY === null) return;
@@ -120,25 +139,25 @@ export class Enemies {
         if (y === null) continue;
         this.spawn('jelly', x0 + i * 3.4, y, { vx: -2 });
       }
-    } else if (kind === 'drone' || kind === 'slug') {
+    } else if (role === 'drone' || kind === 'slug') {
       const mid = (Math.random() * 2 - 1) * 4;
       for (let i = 0; i < count; i++) {
         const y = at(x0 + i * 1.5, mid + (i - (count - 1) / 2) * 4.2 + (Math.random() - 0.5));
         if (y === null) continue;
         this.spawn(kind, x0 + i * 1.5, y, { hoverX: 6 + Math.random() * 6, baseY: y, amp: 0.8, freq: 0.9, phase: Math.random() * 6 });
       }
-    } else if (kind === 'lancer') {
+    } else if (role === 'lancer') {
       // they line up on the ship, so they come in spaced out, one after another
       for (let i = 0; i < count; i++) {
         const y = at(x0 + i * 4, g.player.y + (i - (count - 1) / 2) * 3.5);
         if (y === null) continue;
-        this.spawn('lancer', x0 + i * 4, y, { hoverX: 10.5 - i * 1.2 + Math.random(), baseY: y, delay: i * 0.9 });
+        this.spawn(kind, x0 + i * 4, y, { hoverX: 10.5 - i * 1.2 + Math.random(), baseY: y, delay: i * 0.9 });
       }
-    } else if (kind === 'spore') {
+    } else if (role === 'spore') {
       for (let i = 0; i < count; i++) {
         const y = at(x0 + i * 2.5, (Math.random() * 2 - 1) * 8, 1.8);
         if (y === null) continue;
-        this.spawn('spore', x0 + i * 2.5, y, { baseY: y, amp: 0.6, freq: 0.8 + Math.random() * 0.4, phase: Math.random() * 6 });
+        this.spawn(kind, x0 + i * 2.5, y, { baseY: y, amp: 0.6, freq: 0.8 + Math.random() * 0.4, phase: Math.random() * 6 });
       }
     } else {
       for (let i = 0; i < count; i++) {
@@ -150,7 +169,8 @@ export class Enemies {
   /** A wall turret clinging to cave rock at (x, y), its back to the wall (normal nx, ny points out). */
   spawnLimpet(x: number, y: number, nx: number, ny: number, hidden = false) {
     // hidden ones sit down in a pit: smaller, tougher to reach, worth more
-    const e = this.spawn(this.g.sector.cave.living ? 'gazer' : 'limpet', x, y, { nx, ny, fireT: 1.2 + Math.random() * 1.5, score: hidden ? 500 : 200 });
+    const cave = this.g.sector.cave;
+    const e = this.spawn(cave.living ? 'gazer' : cave.molten ? 'vent' : 'limpet', x, y, { nx, ny, fireT: 1.2 + Math.random() * 1.5, score: hidden ? 500 : 200 });
     if (hidden) { e.model.root.scale.multiplyScalar(0.72); e.r = 0.8; }
     e.aim = Math.atan2(ny, nx);
     return e;
@@ -162,7 +182,7 @@ export class Enemies {
     if (!e.alive) return;
     e.hp -= dmg;
     e.flash = 1;
-    this.g.particles.burst(hx, hy, e.kind === 'rock' ? 0xffb070 : 0xff7ad0, 5, 9, 0.2, 0.3);
+    this.g.particles.burst(hx, hy, e.kind === 'rock' ? 0xffb070 : this.spark, 5, 9, 0.2, 0.3);
     this.g.audio.hit();
     if (e.hp <= 0) this.kill(e, true);
   }
@@ -173,11 +193,11 @@ export class Enemies {
     const g = this.g;
     if (scored) {
       g.addScore(e.score, e.x, e.y);
-      const big = e.kind === 'drone' ? 1.1 : 0.75;
+      const big = e.role === 'drone' ? 1.1 : 0.75;
       g.particles.explosion(e.x, e.y, big, e.kind === 'rock' ? 0x8a7a70 : this.coreColor.getHex());
       g.audio.explode(false);
-      g.stage.addShake(e.kind === 'drone' ? 0.35 : 0.18);
-      g.rings.push({ x: e.x, y: e.y, t: 0, dur: 0.45, size: 4 * big, color: e.kind === 'rock' ? 0xffc080 : 0xff7ad0 });
+      g.stage.addShake(e.role === 'drone' ? 0.35 : 0.18);
+      g.rings.push({ x: e.x, y: e.y, t: 0, dur: 0.45, size: 4 * big, color: e.kind === 'rock' ? 0xffc080 : this.spark });
     }
   }
 
@@ -199,8 +219,8 @@ export class Enemies {
       // body collision with the player
       if (p.alive && Math.hypot(e.x - p.x, e.y - p.y) < e.r * 0.8 + p.hitR + 0.15) {
         p.damage(1);
-        if (e.kind === 'spore') this.burstSpore(e);
-        else if (e.kind !== 'drone' && e.kind !== 'limpet' && e.kind !== 'slug' && e.kind !== 'gazer') this.kill(e, true); else this.damage(e, 3, e.x, e.y);
+        if (e.role === 'spore') this.burstSpore(e);
+        else if (e.role !== 'drone' && e.role !== 'limpet' && e.kind !== 'slug' && e.kind !== 'gazer') this.kill(e, true); else this.damage(e, 3, e.x, e.y);
       }
     }
   }
@@ -209,10 +229,10 @@ export class Enemies {
     const g = this.g, p = g.player, s = g.sprites;
     e.t += dt;
     const prevY = e.y;
-    if (e.kind === 'swarm' || e.kind === 'eel') {
+    if (e.role === 'swarm' || e.kind === 'eel') {
       e.x -= 7.2 * dt;   // (keep in step with GAP/SPEED in wave())
       e.y = e.baseY + Math.sin(e.t * e.freq + e.phase) * e.amp;
-    } else if (e.kind === 'drone') {
+    } else if (e.role === 'drone') {
       if (e.x > e.hoverX && e.t < 9) e.x += (e.hoverX - e.x) * (1 - Math.exp(-dt * 1.4)) - 0.5 * dt;
       else e.x -= (e.t > 9 ? 9 : 1.2) * dt;
       e.y = e.baseY + Math.sin(e.t * e.freq + e.phase) * e.amp;
@@ -222,19 +242,19 @@ export class Enemies {
         socketWorld(e.model, 'eye', tmp);
         const dx = p.x - tmp.x, dy = p.y - tmp.y, d = Math.hypot(dx, dy) || 1;
         const sp = 8 + g.loop;
-        g.shots.add({ team: 'enemy', kind: 'orb', x: tmp.x, y: tmp.y, vx: dx / d * sp, vy: dy / d * sp, r: 0.3, dmg: 1, life: 5 });
+        g.shots.add({ team: 'enemy', kind: this.orb, x: tmp.x, y: tmp.y, vx: dx / d * sp, vy: dy / d * sp, r: 0.3, dmg: 1, life: 5 });
         g.particles.emit(tmp.x, tmp.y, 0.5, 0, 0, 0.25, 1.6, this.coreColor, 3, Shape.Flare);
       }
     } else if (e.kind === 'jelly') {
       this.stepJelly(e, dt);
     } else if (e.kind === 'slug') {
       this.stepSlug(e, dt);
-    } else if (e.kind === 'limpet' || e.kind === 'gazer') {
+    } else if (e.role === 'limpet' || e.kind === 'gazer') {
       this.stepLimpet(e, dt);
       return;
-    } else if (e.kind === 'lancer') {
+    } else if (e.role === 'lancer') {
       this.stepLancer(e, dt);
-    } else if (e.kind === 'spore') {
+    } else if (e.role === 'spore') {
       this.stepSpore(e, dt);
       return;
     } else {
@@ -244,7 +264,7 @@ export class Enemies {
     if (FLYERS.has(e.kind) && g.course.rocky) {
       const d = g.course.solid(e.x, e.y) + e.r * 0.7;
       if (d > 0) {
-        if (e.kind === 'lancer' && e.state === 2) { this.crash(e); return; }
+        if (e.role === 'lancer' && e.state === 2) { this.crash(e); return; }
         const n = g.course.normal(e.x, e.y);
         e.x += n.x * d; e.y += n.y * d; e.baseY += n.y * d;
       }
@@ -264,6 +284,7 @@ export class Enemies {
       // turned a little toward the camera, so you see a face and not just a profile
       r.rotation.y += 0.28;
       this.look(e, 1);
+      if (e.role !== e.kind) this.smoulder(e, dt);
       return;
     }
     // glows: eye and thruster
@@ -277,6 +298,24 @@ export class Enemies {
     const len = e.kind === 'swarm' ? 0.7 : 0.8;
     s.push(tmp.x + len * 0.35, tmp.y, tmp.z, len * (0.8 + Math.random() * 0.4), 0.3, 0, tint.r * 0.9, tint.g * 0.9, tint.b * 0.9, 0.6, Shape.Orb);
     if (Math.random() < dt * 14) g.particles.emit(tmp.x + 0.2, tmp.y, tmp.z, 2, 0, 0.35, 0.22, tint, 0.9, Shape.Orb, { grow: -0.3 });
+  }
+
+  /** The volcano's creatures: cracks blaze up before they act, wings beat, embers trail behind. */
+  private smoulder(e: Enemy, dt: number) {
+    const g = this.g;
+    const can = e.x < PLAY.halfW - 1 && e.x > g.player.x + 3 && g.director.enemiesMayFire;
+    const warm = e.role === 'drone' ? (can && e.fireT < 0.6 ? 1 - Math.max(0, e.fireT) / 0.6 : 0)
+      : e.role === 'lancer' ? (e.state === 1 ? Math.min(1, e.st / 0.6) : e.state === 2 ? 1 : 0) : 0;
+    for (const l of e.model.living) l.uFlare.value += (warm * 0.7 - l.uFlare.value) * (1 - Math.exp(-dt * 10));
+    if (e.kind === 'cinder') {
+      const beat = Math.sin(e.t * 9 + e.phase) * 0.6;
+      const L = e.model.node('wing_l'), R = e.model.node('wing_r');
+      if (L) L.rotation.x = beat; if (R) R.rotation.x = -beat;
+    }
+    if (Math.random() < dt * 9) {
+      socketWorld(e.model, 'engine', tmp);
+      g.particles.emit(tmp.x + 0.2, tmp.y, tmp.z, 2, 0.6, 0.5, 0.2, 0xff8a28, 1.4, Shape.Orb, { grow: -0.25 });
+    }
   }
 
   /** Turn every eye of a creature toward the ship. `k` 0..1: how fully (less = sleepier). */
@@ -320,7 +359,7 @@ export class Enemies {
       e.fireT = (4.2 + Math.random() * 1.5) / (1 + g.loop * 0.2);
       const x = e.x - 0.4, y = e.y + 0.8;
       const a = Math.atan2(p.y - y, p.x - x), sp = 6.5 + g.loop;
-      for (const k of [-0.28, 0, 0.28]) g.shots.add({ team: 'enemy', kind: 'orb', x, y, vx: Math.cos(a + k) * sp, vy: Math.sin(a + k) * sp, r: 0.28, dmg: 1, life: 5 });
+      for (const k of [-0.28, 0, 0.28]) g.shots.add({ team: 'enemy', kind: this.orb, x, y, vx: Math.cos(a + k) * sp, vy: Math.sin(a + k) * sp, r: 0.28, dmg: 1, life: 5 });
       g.particles.emit(x, y, 0.5, 0, 0, 0.3, 2, this.coreColor, 3, Shape.Flare);
     }
   }
@@ -357,7 +396,7 @@ export class Enemies {
     const facing = Math.cos(want - base) > 0.05;
     const inRange = Math.hypot(p.x - e.x, p.y - e.y) < 24 && e.x < PLAY.halfW - 0.5 && e.x > -PLAY.halfW + 1;
     const warm = e.fireT < 0.6 && facing && inRange ? 1 - e.fireT / 0.6 : 0;
-    if (gazer) for (const l of e.model.living) l.uFlare.value = warm;      // pupils shrink, irises blaze: the tell
+    if (e.kind !== 'limpet') for (const l of e.model.living) l.uFlare.value = warm * (gazer ? 1 : 0.7);      // pupils shrink, irises blaze: the tell
     const muzzle = gazer ? 'eye' : 'muzzle';
     if (e.model.socket(muzzle)) {
       socketWorld(e.model, muzzle, tmp);
@@ -370,7 +409,7 @@ export class Enemies {
         if (facing && inRange && g.director.enemiesMayFire && p.alive) {
           const dx = p.x - tmp.x, dy = p.y - tmp.y, d = Math.hypot(dx, dy) || 1;
           const sp = 7 + g.loop;
-          g.shots.add({ team: 'enemy', kind: 'orb', x: tmp.x, y: tmp.y, vx: dx / d * sp, vy: dy / d * sp, r: 0.3, dmg: 1, life: 5 });
+          g.shots.add({ team: 'enemy', kind: this.orb, x: tmp.x, y: tmp.y, vx: dx / d * sp, vy: dy / d * sp, r: 0.3, dmg: 1, life: 5 });
           g.particles.emit(tmp.x, tmp.y, 0.5, 0, 0, 0.25, 1.6, this.coreColor, 3, Shape.Flare);
         }
       }
@@ -439,11 +478,12 @@ export class Enemies {
     if (e.state === 1) {
       e.st += dt;
       swell = Math.min(1, e.st / 0.75);
-      e.flash = Math.max(e.flash, Math.floor(e.st * 12) % 2 ? 0.8 : 0);
+      if (e.kind === 'spore') e.flash = Math.max(e.flash, Math.floor(e.st * 12) % 2 ? 0.8 : 0);
       if (e.st >= 0.75) { this.burstSpore(e); return; }
     }
-    r.scale.setScalar(STATS.spore.scale * (1 + swell * 0.35 + Math.sin(e.t * 3) * 0.03));
+    r.scale.setScalar(STATS[e.kind].scale * (1 + swell * 0.35 + Math.sin(e.t * 3) * 0.03));
     e.model.flash(e.flash * 0.9);
+    for (const l of e.model.living) l.uFlare.value = swell;      // the bomb: its cracks open up, no blinking
     tint.copy(this.coreColor);
     const k = 1.4 + swell * 2.5 + Math.sin(e.t * 4) * 0.3;
     s.push(e.x, e.y, 0.6, 2.2 + swell * 1.6, 2.2 + swell * 1.6, 0, tint.r * k * 0.5, tint.g * k * 0.5, tint.b * k * 0.5, 0.5, Shape.Orb);
@@ -455,7 +495,7 @@ export class Enemies {
     if (g.director.enemiesMayFire) {
       for (let i = 0; i < 8; i++) {
         const a = (i / 8) * Math.PI * 2 + e.t;
-        g.shots.add({ team: 'enemy', kind: 'orb', x: e.x, y: e.y, vx: Math.cos(a) * 6, vy: Math.sin(a) * 6, r: 0.28, dmg: 1, life: 3.5 });
+        g.shots.add({ team: 'enemy', kind: this.orb, x: e.x, y: e.y, vx: Math.cos(a) * 6, vy: Math.sin(a) * 6, r: 0.28, dmg: 1, life: 3.5 });
       }
     }
     g.particles.explosion(e.x, e.y, 0.9, this.coreColor.getHex());

@@ -18,6 +18,8 @@ import { Director } from './Director';
 import { WordPlanner } from './WordPlanner';
 import { Course } from './Course';
 import { Missiles } from './Missiles';
+import { Volcano } from './Volcano';
+import { Worms } from './Worms';
 import { SECTORS, EASY_START } from '../data/sectors';
 import { RewardDef } from '../data/rewards';
 import { instance, ModelInstance, socketWorld } from '../render/Models';
@@ -51,6 +53,8 @@ export class Game {
   director: Director;
   course: Course;
   missiles: Missiles;
+  volcano: Volcano;
+  worms: Worms;
   planner = new WordPlanner();
   rings: Ring[] = [];
 
@@ -86,6 +90,8 @@ export class Game {
     this.director = new Director(this);
     this.course = new Course(this);
     this.missiles = new Missiles(this);
+    this.volcano = new Volcano(this);
+    this.worms = new Worms(this);
     this.field.onMissed = (slot) => this.director.missedGroup(slot);
     // dev: ?sector=2 starts in that sector (for testing its look)
     const sn = Number(new URLSearchParams(location.search).get('sector'));
@@ -144,6 +150,8 @@ export class Game {
     this.stage.look += (look - this.stage.look) * (1 - Math.exp(-dt * 3.5));
     this.trail.update(dt);
     this.field.update(dt);
+    this.volcano.update(dt);
+    this.worms.update(dt);
     this.enemies.update(dt);
     this.boss.update(dt);
     this.weapons.update(dt);
@@ -223,6 +231,7 @@ export class Game {
       if (!e.alive || e.x > 18.5) continue;
       out.push({ x: e.x, y: e.y, r: e.r, group: e, hit: (d, hx, hy) => this.enemies.damage(e, d, hx, hy) });
     }
+    this.worms.targets(out);
     out.push(...this.boss.targets());
     return out;
   }
@@ -406,6 +415,7 @@ export class Game {
     this.trail.clear();
     this.field.clear();
     this.enemies.clear();
+    this.worms.clear();
     this.shots.list = [];
     this.missiles.clear();
     this.tokens.clear();
