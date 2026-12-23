@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { Stage } from './Stage';
 import { instance, MODEL_FILES } from './Models';
 import { BubbleVisual, CONSONANT_TINT } from './Bubble';
-import { caveRock, moltenRock } from './Materials';
+import { caveFlesh, caveRock, moltenRock } from './Materials';
 import { textTexture } from './TextTex';
 
 /**
@@ -45,7 +45,11 @@ export async function warmUp(stage: Stage, rt: THREE.WebGLRenderTarget, caveStyl
   geo.setAttribute('aIn', new THREE.Float32BufferAttribute([0, 0, 0], 1));
   for (const [back, fg] of [[false, false], [true, false], [false, true]] as const) {
     group.add(new THREE.Mesh(geo, caveRock(caveStyle.rock, caveStyle.glow, back, fog, fg)));
+    group.add(new THREE.Mesh(geo, caveFlesh(caveStyle.rock, caveStyle.glow, back, fog, fg)));
   }
+
+  // the blackout (Darkness.ts): its light blobs and the dark itself
+  group.add(new THREE.Mesh(geo, stage.darkness.glowMat), new THREE.Mesh(geo, stage.darkness.quadMat));
 
   // Compile against the real scene (same lights, fog, environment) and into the
   // HDR target the game actually draws into: a shader built for the screen

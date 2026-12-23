@@ -9,7 +9,7 @@ import { MATERIALS, baseName } from './Materials';
  * so one enemy can flash white on a hit without lighting up all of them.
  * Shader programs are still shared — three.js keys them by material type.
  */
-export const MODEL_FILES = ['player', 'enemy_drone', 'enemy_swarm', 'enemy_limpet', 'enemy_lancer', 'enemy_spore', 'boss', 'boss_choir', 'boss_brood', 'asteroids', 'token', 'capsule'] as const;
+export const MODEL_FILES = ['player', 'enemy_drone', 'enemy_swarm', 'enemy_limpet', 'enemy_lancer', 'enemy_spore', 'boss', 'boss_choir', 'boss_brood', 'boss_angler', 'living_gazer', 'living_slug', 'living_bell', 'living_eel', 'living_polyps', 'asteroids', 'token', 'capsule'] as const;
 export type ModelName = (typeof MODEL_FILES)[number];
 
 const cache = new Map<ModelName, THREE.Object3D>();
@@ -33,6 +33,8 @@ export interface ModelInstance {
   socket(name: string): THREE.Object3D | undefined;
   node(name: string): THREE.Object3D | undefined;
   flash(amount: number): void;
+  /** Living-sector creatures: the shader inputs of every material (gaze, flare...). */
+  living: { uSeed: { value: number }; uFlare: { value: number }; uGaze?: { value: THREE.Vector3 } }[];
 }
 
 export function instance(name: ModelName, sub?: string): ModelInstance {
@@ -68,8 +70,12 @@ export function instance(name: ModelName, sub?: string): ModelInstance {
     };
     mesh.material = Array.isArray(mesh.material) ? mesh.material.map(swap) : swap(mesh.material);
   });
+  // one creature, one clock: skin and eyes must move together or the eyes leave their sockets
+  const seed = Math.random();
+  const living: ModelInstance['living'] = [];
+  for (const m of own.values()) if (m.userData.living) { m.userData.living.uSeed.value = seed; living.push(m.userData.living); }
   return {
-    root, mats, lit,
+    root, mats, lit, living,
     socket: (n) => root.getObjectByName(`socket_${n}`),
     node: (n) => root.getObjectByName(n),
     flash(a: number) {

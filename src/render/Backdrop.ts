@@ -20,7 +20,7 @@ const preloaded = new Map<string, THREE.Texture>();
 
 /** Load every sky/planet texture up front so sector switches never pop in. */
 export async function preloadBackdrop() {
-  const files: [string, string][] = [['nebula_a', 'jpg'], ['nebula_b', 'jpg'], ['nebula_c', 'jpg'], ['planet_a', 'webp'], ['planet_b', 'webp'], ['planet_c', 'webp']];
+  const files: [string, string][] = [['nebula_a', 'jpg'], ['nebula_b', 'jpg'], ['nebula_c', 'jpg'], ['nebula_d', 'jpg'], ['planet_a', 'webp'], ['planet_b', 'webp'], ['planet_c', 'webp'], ['planet_d', 'webp']];
   await Promise.all(files.map(async ([n, ext]) => {
     const t = await texLoader.loadAsync(`textures/${n}.${ext}`);
     t.colorSpace = THREE.SRGBColorSpace;
@@ -93,6 +93,13 @@ export class Backdrop {
   /** 1 in open space, fades to 0 inside caves (in a tunnel the streaks read as rain). */
   dustOn = 1;
   private dustK = 1;
+  private hidden = false;
+  /** A solid wall fills the view (the guardian's lair): draw and move nothing behind it. */
+  set covered(on: boolean) {
+    if (on === this.hidden) return;
+    this.hidden = on;
+    for (const o of [this.nebula, this.planet, ...this.starLayers.map((l) => l.obj), ...this.belts.map((b) => b.mesh)]) o.visible = !on;
+  }
 
   constructor(private stage: Stage, private sprites: Sprites) {
     const scene = stage.scene;
@@ -211,6 +218,7 @@ export class Backdrop {
   /** camVx/camVy: how the course camera moved (world units/s); 3.4 right is the normal scroll. */
   update(dt: number, camVx = 3.4, camVy = 0) {
     this.time += dt;
+    if (this.hidden) return;
     const k = camVx / 3.4;
     const v = this.speed * (k + this.warp * 14);
     const dx = v * dt;

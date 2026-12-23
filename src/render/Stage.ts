@@ -3,6 +3,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
+import { Darkness } from './Darkness';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 
 /**
@@ -33,6 +34,8 @@ const BLOOM_HEIGHT = 1440;
 /** Camera distance from the play plane, and its (narrow) vertical field of view. */
 const CAM_Z = 46;
 const FOV = 24;
+const KEY_POS = new THREE.Vector3(-14, 18, 26);
+const lampDir = new THREE.Vector3();
 
 const gradeShader = {
   uniforms: {
@@ -93,6 +96,7 @@ export class Stage {
   rimLight: THREE.DirectionalLight;
   fillLight: THREE.HemisphereLight;
   frontFill: THREE.DirectionalLight;
+  darkness: Darkness;
   shake = 0;
   /** Vertical camera offset (the ship's look up/down), world units. */
   look = 0;
@@ -116,13 +120,15 @@ export class Stage {
     // dark sky. Front fill: low cool light from the camera side so dark alien
     // hulls never collapse into black cutouts.
     this.keyLight = new THREE.DirectionalLight(0xfff1e0, 4.2);
-    this.keyLight.position.set(-14, 18, 26);
+    this.keyLight.position.copy(KEY_POS);
     this.rimLight = new THREE.DirectionalLight(0x5fd6ff, 6.0);
     this.rimLight.position.set(6, 16, -10);
     this.frontFill = new THREE.DirectionalLight(0x8fa6ff, 1.3);
     this.frontFill.position.set(8, -6, 30);
     this.fillLight = new THREE.HemisphereLight(0x8090ff, 0x1a0c22, 1.0);
     this.scene.add(this.keyLight, this.rimLight, this.frontFill, this.fillLight);
+
+    this.darkness = new Darkness(this.scene);
 
     // HDR chain with MSAA on the scene target: bloom needs values above 1.
     const size = this.renderer.getDrawingBufferSize(new THREE.Vector2());
@@ -167,6 +173,33 @@ export class Stage {
     this.camera.updateProjectionMatrix();
   }
 
+  /**
+   * Blackout: hand the scene's own lights over to the lamp. The key light swings
+   * round to shine FROM the lure (and takes its colour), the rest nearly go out.
+   * Reusing the existing lights matters: adding one would recompile every shader.
+   */
+  private relight() {
+    const D = this.darkness, d = D.dark;
+    if (d <= 0.003) {
+      if (!this.saved) return;
+      this.keyLight.color.copy(this.saved.key); this.keyLight.position.copy(KEY_POS);
+      this.keyLight.intensity = 4.2; this.rimLight.intensity = 6.0; this.frontFill.intensity = 1.3; this.fillLight.intensity = 1.0;
+      this.scene.environmentIntensity = 1.6;
+      this.saved = null;
+      return;
+    }
+    this.saved ??= { key: this.keyLight.color.clone() };
+    const p = D.power, mix = THREE.MathUtils.lerp;
+    this.keyLight.color.copy(this.saved.key).lerp(D.color, d);
+    this.keyLight.position.copy(KEY_POS).lerp(lampDir.set(D.pos.x + 5, D.pos.y - this.look, 9), d);
+    this.keyLight.intensity = mix(4.2, 1.6 + p * 1.6, d);
+    this.rimLight.intensity = mix(6.0, 1.2, d);
+    this.frontFill.intensity = mix(1.3, 0.35, d);
+    this.fillLight.intensity = mix(1.0, 0.35, d);
+    this.scene.environmentIntensity = mix(1.6, 0.4, d);
+  }
+  private saved: { key: THREE.Color } | null = null;
+
   addShake(amount: number) { this.shake = Math.min(1.2, this.shake + amount); }
 
   /** Visible half-size of the frustum at depth z (world z, camera looks down -Z). */
@@ -185,6 +218,8 @@ export class Stage {
     );
     this.camera.rotation.z = Math.sin(this.shakeT * 31) * s * 0.01;
     (this.grade.uniforms.uTime as THREE.IUniform).value = time;
+    this.relight();
+    this.darkness.render(this.renderer, this.camera, this.halfSizeAt(0), time);
     this.composer.render(dt);
   }
 }

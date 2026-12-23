@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Game } from './Game';
 import { PIECES, PieceDef, Seg, Box, CaveStyle } from '../data/caverns';
-import { caveRock } from '../render/Materials';
+import { caveFlesh, caveRock, LIVING, living } from '../render/Materials';
 import { instance, ModelInstance } from '../render/Models';
 import { Shape } from '../fx/Sprites';
 import { ARENA, PLAY } from '../render/Stage';
@@ -77,8 +77,9 @@ function capsule(px: number, py: number, s: Seg) {
  * Stalactites and stalagmites along a piece's tunnels. They're real rock (part
  * of the same field), so they collide exactly as they look. Ceiling ones are
  * longer than floor ones; narrow passages, shafts and steep tunnels get none.
+ * `soft` = blunt drooping lobes instead of points (the living sector).
  */
-function spikesFor(def: PieceDef): Seg[] {
+function spikesFor(def: PieceDef, soft = false): Seg[] {
   if (def.quiet || def.name === 'exit') return [];
   const out: Seg[] = [];
   for (const c of def.carves) {
@@ -89,11 +90,11 @@ function spikesFor(def: PieceDef): Seg[] {
       const t = d / L, x = ax + dx * t, cy = ay + dy * t, r = ra + (rb - ra) * t;
       const roll = Math.random();
       if (roll < 0.5) {                                 // hanging from the ceiling
-        const len = 1.4 + Math.random() * 1.6;
-        out.push([x + (Math.random() - 0.5), cy + r + 1.6, x, cy + r - len, 0.75 + Math.random() * 0.4, 0.1]);
+        const len = (1.4 + Math.random() * 1.6) * (soft ? 0.7 : 1);
+        out.push([x + (Math.random() - 0.5), cy + r + 1.6, x, cy + r - len, (soft ? 1.7 : 0.75) + Math.random() * 0.4, soft ? 0.7 : 0.1]);
       } else if (roll < 0.8) {                          // rising from the floor
-        const len = 0.9 + Math.random() * 1.1;
-        out.push([x + (Math.random() - 0.5), cy - r - 1.6, x, cy - r + len, 0.8 + Math.random() * 0.4, 0.14]);
+        const len = (0.9 + Math.random() * 1.1) * (soft ? 0.7 : 1);
+        out.push([x + (Math.random() - 0.5), cy - r - 1.6, x, cy - r + len, (soft ? 1.8 : 0.8) + Math.random() * 0.4, soft ? 0.75 : 0.14]);
       }
     }
   }
@@ -130,6 +131,19 @@ function fgGeometry() {
   return fgVariants[Math.floor(Math.random() * fgVariants.length)];
 }
 
+/** Tube polyps for the living sector: shared geometry, one material for all of them. */
+let polypGeo: THREE.BufferGeometry[] | null = null;
+function polyps() {
+  if (!polypGeo) {
+    polypGeo = [];
+    instance('living_polyps').root.traverse((o) => { if ((o as THREE.Mesh).isMesh) polypGeo!.push((o as THREE.Mesh).geometry); });
+  }
+  return polypGeo[Math.floor(Math.random() * polypGeo.length)];
+}
+let polypMat: THREE.Material | null = null;
+let polypFgMat: THREE.Material | null = null;
+let lairMat: THREE.Material | null = null;
+
 export class Course {
   /** Camera position in the world. */
   cx = 0; cy = 0;
@@ -150,6 +164,60 @@ export class Course {
   private backMat: THREE.Material | null = null;
   private fgMat: THREE.Material | null = null;
   private endX = 0; private endY = 0;
+  /**
+   * The angler's lair: walls of living tissue behind the boss arena. Scenery only,
+   * nothing to crash into (it's a fight in the dark). `on` is called during the
+   * blackout, so nobody sees it arrive: the first flash shows where you are.
+   */
+  private lair: { fade: number; leaving: boolean; growth: THREE.Mesh[]; nextX: number } | null = null;
+
+  enterLair() {
+    if (!this.style?.living) return;
+    for (const c of this.chunks.values()) this.dropChunk(c);
+    this.chunks.clear();
+    this.lair = { fade: 1, leaving: false, growth: [], nextX: this.cx - 26 };
+  }
+  /** It's dead: the walls dissolve and the stars come back. */
+  leaveLair() { if (this.lair) this.lair.leaving = true; }
+
+  /** The lair's back wall hides the whole sky. */
+  get walledIn() { return !!this.lair && !this.lair.leaving; }
+
+  private dropLair() {
+    if (!this.lair) return;
+    for (const m of this.lair.growth) m.removeFromParent();
+    for (const c of this.chunks.values()) this.dropChunk(c);
+    this.chunks.clear();
+    this.lair = null;
+    if (this.backMat?.userData.fade) this.backMat.userData.fade.value = 1;
+  }
+
+  private updateLair(dt: number) {
+    const L = this.lair;
+    if (!L) return;
+    if (L.leaving) {
+      L.fade -= dt / 2.6;
+      if (L.fade <= 0) { this.dropLair(); return; }
+      const k = THREE.MathUtils.smoothstep(L.fade, 0, 1);
+      this.backMat!.userData.fade.value = k;
+      for (const m of L.growth) { m.position.z -= dt * 9 * (1 - k); m.scale.multiplyScalar(Math.exp(-dt * (1 - k) * 5)); }
+    }
+    // tubes growing out of the wall: they catch the light and throw it back
+    lairMat ??= living(LIVING.lairPolyp);
+    while (!L.leaving && L.nextX < this.cx + 30) {
+      for (const side of [1, -1]) {
+        const m = new THREE.Mesh(polyps(), lairMat);
+        const y = this.cy + side * (1.5 + Math.pow(Math.random(), 0.7) * 17);
+        m.position.set(L.nextX + Math.random() * 6, y, Z_BACK - 0.2);
+        m.rotation.set(1.0 + Math.random() * 0.3, 0, Math.random() * 6.28, 'ZXY');     // mouths toward the camera, leaning any way
+        m.scale.setScalar(1.2 + Math.random() * 1.5);
+        this.group.add(m);
+        L.growth.push(m);
+      }
+      L.nextX += 7;
+    }
+    while (L.growth.length && L.growth[0].position.x < this.cx - 30) L.growth.shift()!.removeFromParent();
+  }
 
   constructor(private g: Game) {
     g.stage.scene.add(this.group);
@@ -163,6 +231,7 @@ export class Course {
 
   /** Back to open space at the world origin (new sector / continue). */
   reset() {
+    this.dropLair();
     for (const c of this.chunks.values()) this.dropChunk(c);
     this.chunks.clear();
     for (const p of this.pieces) this.dropPiece(p);
@@ -180,10 +249,11 @@ export class Course {
     this.style = style;
     this.mat?.dispose(); this.backMat?.dispose();
     const fog = this.g.sector.fog;
-    this.mat = caveRock(style.rock, style.glow, false, fog);
-    this.backMat = caveRock(style.rock, style.glow, true, fog);
+    const make = style.living ? caveFlesh : caveRock;
+    this.mat = make(style.rock, style.glow, false, fog);
+    this.backMat = make(style.rock, style.glow, true, fog);
     this.fgMat?.dispose();
-    this.fgMat = caveRock(style.rock, style.glow, false, fog, true);
+    this.fgMat = make(style.rock, style.glow, false, fog, true);
   }
 
   /** Letters are being collected: head into the caves. */
@@ -223,7 +293,7 @@ export class Course {
   }
 
   /** Inside rock-y terrain right now (anything with walls within the view). */
-  get rocky() { return this.pieces.some((p) => p.rock && p.x0 < this.cx + PLAY.halfW + 6 && p.x1 > this.cx - PLAY.halfW - 6); }
+  get rocky() { return !!this.lair || this.pieces.some((p) => p.rock && p.x0 < this.cx + PLAY.halfW + 6 && p.x1 > this.cx - PLAY.halfW - 6); }
 
   /** Camera in a vertical shaft (or similar): no waves, no letter drops. */
   get quiet() { return this.pieceAtCamera()?.quiet ?? false; }
@@ -296,7 +366,7 @@ export class Course {
     const s0 = this.rail[this.rail.length - 1].s;
     for (const [rx, ry] of def.rail.slice(1)) this.pushRail(X(rx), Y(ry));
     this.pieces.push({
-      def, ox, oy, flip, zones, carves: def.carves.map(seg), blobs: [...(def.blobs ?? []), ...spikesFor(def)].map(seg),
+      def, ox, oy, flip, zones, carves: def.carves.map(seg), blobs: [...(def.blobs ?? []), ...spikesFor(def, this.style?.living)].map(seg),
       x0: x0 - 2, y0: y0 - 2, x1: x1 + 2, y1: y1 + 2, rock: true, quiet: !!def.quiet,
       bx0: def.name === 'mouth' ? X(12) : x0, bx1: def.name === 'exit' ? X(22) : x1,
       pace: def.pace ? {
@@ -314,6 +384,7 @@ export class Course {
     });
     this.endX = X(def.len); this.endY = Y(def.exitY);
     this.placeForeground(this.pieces[this.pieces.length - 1]);
+    if (this.style?.living) this.placePolyps(this.pieces[this.pieces.length - 1]);
   }
 
   /**
@@ -333,16 +404,48 @@ export class Course {
       let ok = true;
       for (const dx of [-4, 0, 4]) if (this.solidW(x + dx, appY) < 1 || this.solidW(x + dx, appY - side * 1.6) < 0.2) ok = false;
       if (!ok) continue;
-      const geo = fgGeometry();
+      const alive = !!this.style?.living;
+      const geo = alive ? polyps() : fgGeometry();
       if (!geo.boundingBox) geo.computeBoundingBox();
-      const sc = 0.85 + Math.random() * 0.5;
-      const m = new THREE.Mesh(geo, this.fgMat);
+      const sc = (0.85 + Math.random() * 0.5) * (alive ? 2.6 : 1);
+      // near-black silhouettes of the same tubes
+      const m = new THREE.Mesh(geo, alive ? (polypFgMat ??= living({ ...LIVING.polyp, deep: 0x05030a, body: 0x0a0612, tip: 0x140a1c, glow: 0x2a1408 })) : this.fgMat);
       // the spike TIPS sit at `off` (checked above to be over rock on screen); the rest runs off-frame
       m.position.set(x, ry + side * (off + geo.boundingBox!.max.y * sc), Z);
       m.rotation.set(0, Math.random() * 6.28, side > 0 ? Math.PI : 0);
       m.scale.setScalar(sc);
       this.group.add(m);
       p.fg.push(m);
+    }
+  }
+
+  /**
+   * Living sector: clusters of glowing tubes growing on the rock face. They root
+   * well behind the edge and their tips stop short of it, so nothing ever seems
+   * to stick out into the tunnel that the ship can't actually hit.
+   */
+  private placePolyps(p: Piece) {
+    if (!p.rock) return;
+    polypMat ??= living(LIVING.polyp);
+    for (const c of p.carves) {
+      const dx = c[2] - c[0], dy = c[3] - c[1], L = Math.hypot(dx, dy);
+      if (L < 3) continue;
+      for (let d = 1 + Math.random() * 2; d < L; d += 2.4 + Math.random() * 3.2) {
+        const side = Math.random() < 0.5 ? 1 : -1, nx = -dy / L * side, ny = dx / L * side;
+        let x = c[0] + dx * d / L, y = c[1] + dy * d / L, out = false;
+        for (let i = 0; i < 120; i++) { x += nx * 0.12; y += ny * 0.12; if (this.solidW(x, y) > 0) { out = true; break; } }
+        const sc = 0.9 + Math.random() * 0.8, root = 1.7 * sc;
+        x += nx * root; y += ny * root;
+        if (!out || this.solidW(x, y) < root * 0.8) continue;
+        const m = new THREE.Mesh(polyps(), polypMat);
+        m.position.set(x, y, 1.3 + sc * 0.5);
+        // up (+Y) = back toward the tunnel, leaning out at the camera
+        m.rotation.set(0, 0, Math.atan2(-ny, -nx) - Math.PI / 2 + (Math.random() - 0.5) * 0.3);
+        m.rotateX(0.45);
+        m.scale.setScalar(sc);
+        this.group.add(m);
+        p.fg.push(m);
+      }
     }
   }
 
@@ -468,6 +571,7 @@ export class Course {
     this.extend();
     // forget what's far behind
     while (this.pieces.length > 1 && this.pieces[0].s1 < this.s - 70) this.dropPiece(this.pieces.shift()!);
+    this.updateLair(dt);
     this.updateChunks();
     this.spawnFixtures();
     this.updateGems(dt);
@@ -621,7 +725,8 @@ export class Course {
   private updateChunks() {
     if (!this.mat) return;
     const ix0 = Math.floor((this.cx - 26) / CH), ix1 = Math.floor((this.cx + 30) / CH);
-    const iy0 = Math.floor((this.cy - 16) / CH), iy1 = Math.floor((this.cy + 16) / CH);
+    const tall = this.lair ? 21 : 16;       // the boss arena opens up: the camera sees further up and down
+    const iy0 = Math.floor((this.cy - tall) / CH), iy1 = Math.floor((this.cy + tall) / CH);
     let budget = 3;
     for (let ix = ix0; ix <= ix1 && budget > 0; ix++) {
       for (let iy = iy0; iy <= iy1 && budget > 0; iy++) {
@@ -639,7 +744,7 @@ export class Course {
 
   private buildChunk(x0: number, y0: number): Chunk {
     const near = this.pieces.filter((p) => p.rock && p.x1 + 3 > x0 && p.x0 - 3 < x0 + CH && p.y1 + 3 > y0 && p.y0 - 3 < y0 + CH);
-    if (!near.length) return { mesh: null, back: null };
+    if (!near.length && !this.lair) return { mesh: null, back: null };
     const N = CELLS, step = CH / N, W = N + 1;
     const v = new Float32Array(W * W);
     let anyIn = false;
@@ -693,7 +798,15 @@ export class Course {
         return n;
       };
       const poly: { x: number; y: number; z: number; edge: boolean; s: number }[] = [];
-      const inOf = (q: { s: number }) => Math.min(1, Math.max(0, (q.s - 0.8) / 5));
+      const alive = !!this.style?.living;     // folds need the distance to the edge all the way in
+      // Lobes are thin: undercutting both sides of one by the full amount would turn it
+      // inside out behind itself, so lean in only as far as there is flesh to lean into.
+      const slim = (q: { x: number; y: number }, l: [number, number]) => {
+        const d = Math.hypot(l[0], l[1]) || 1;
+        const k = Math.min(1, Math.max(0.08, this.solidW(q.x - l[0] / d * 1.6, q.y - l[1] / d * 1.6) / 1.4));
+        l[0] *= k; l[1] *= k;
+      };
+      const inOf = (q: { s: number }) => alive ? Math.min(1, Math.max(0, q.s / 5.8)) : Math.min(1, Math.max(0, (q.s - 0.8) / 5));
       for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
         const cs = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]];
         const vals = cs.map(([a, b]) => v[b * W + a]);
@@ -722,6 +835,7 @@ export class Course {
           const A = poly[k], B = poly[(k + 1) % poly.length];
           if (!A.edge || !B.edge) continue;
           const la = leanAt(A.x, A.y), lb = leanAt(B.x, B.y);
+          if (alive) { slim(A, la); slim(B, lb); }
           // three rings: lip, middle (leaning in), floor (leaning in further)
           const ring = [[0, 0], [-0.45, -0.18], [-2.8, -1.0], [Z_BACK, -2.4]] as const;
           for (let r = 0; r < 3; r++) {
@@ -759,18 +873,31 @@ export class Course {
     }
     // enclosed caves: a rock back wall behind the tunnels (inside the zones only)
     let back: THREE.Mesh | null = null;
-    if (this.style?.enclosed && near.some((p) => p.bx1 > x0 - 6 && p.bx0 < x0 + CH + 6)) {
-      const M = 8, bs = CH / M, bp: number[] = [], bn: number[] = [];
-      const bz = (x: number, y: number) => {
+    if (this.style?.enclosed && (this.lair || near.some((p) => p.bx1 > x0 - 6 && p.bx0 < x0 + CH + 6))) {
+      const M = 8, bs = CH / M, bp: number[] = [], bn: number[] = [], fade: number[] = [];
+      const alive = !!this.style.living;
+      // How far inside the cave x is. Tissue walls only end at the mouth and the
+      // exit (never at a joint between pieces), because there they fade out.
+      const insetAt = (x: number) => {
+        if (this.lair) return 99;
         let inset = -1e9;
-        for (const p of near) inset = Math.max(inset, Math.min(x - p.bx0, p.bx1 - x));
+        for (const p of near) {
+          const l = !alive || p.def.name === 'mouth' ? x - p.bx0 : x >= p.x0 - 0.5 ? 99 : x - p.x0;
+          const r = !alive || p.def.name === 'exit' ? p.bx1 - x : x <= p.x1 + 0.5 ? 99 : p.x1 - x;
+          inset = Math.max(inset, Math.min(l, r));
+        }
+        return inset;
+      };
+      const bz = (x: number, y: number) => {
+        const inset = insetAt(x);
         const fall = Math.max(0, 6 - inset);
-        return Z_BACK - 0.6 + (vnoise(x * 0.35, y * 0.35 + 40) - 0.5) * 2.6 + (vnoise(x * 1.1, y * 1.1 + 9) - 0.5) * 0.6 - fall * fall * 0.9;
+        return Z_BACK - 0.6 + (vnoise(x * 0.35, y * 0.35 + 40) - 0.5) * 2.6 + (vnoise(x * 1.1, y * 1.1 + 9) - 0.5) * 0.6 - fall * fall * (alive ? 0 : 0.9);   // (tissue fades out instead: curving away would show a hard rim)
       };
       const vert = (x: number, y: number) => {
         const h = 0.2, zx = (bz(x + h, y) - bz(x - h, y)) / (2 * h), zy = (bz(x, y + h) - bz(x, y - h)) / (2 * h);
         const d = Math.hypot(zx, zy, 1);
         bp.push(x, y, bz(x, y)); bn.push(-zx / d, -zy / d, 1 / d);
+        fade.push(alive ? THREE.MathUtils.clamp(insetAt(x) / 9, 0, 1) : 0);   // tissue walls dissolve toward the mouth
       };
       for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) {
         const xa = x0 + i * bs, ya = y0 + j * bs, xb = xa + bs, yb = ya + bs;
@@ -780,7 +907,7 @@ export class Course {
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.Float32BufferAttribute(bp, 3));
       geo.setAttribute('normal', new THREE.Float32BufferAttribute(bn, 3));
-      geo.setAttribute('aLip', new THREE.Float32BufferAttribute(new Float32Array(bp.length / 3), 1));
+      geo.setAttribute('aLip', new THREE.Float32BufferAttribute(fade, 1));
       geo.setAttribute('aIn', new THREE.Float32BufferAttribute(new Float32Array(bp.length / 3).fill(0.3), 1));
       geo.computeBoundingSphere();
       back = new THREE.Mesh(geo, this.backMat!);

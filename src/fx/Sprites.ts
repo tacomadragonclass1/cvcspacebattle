@@ -8,7 +8,7 @@ import * as THREE from 'three';
  * flush() uploads the lot. Nothing is retained between frames, so there is no
  * handle bookkeeping and nothing to leak.
  */
-export enum Shape { Bolt = 0, Orb = 1, Ring = 2, Flare = 3, Spark = 4 }
+export enum Shape { Bolt = 0, Orb = 1, Ring = 2, Flare = 3, Spark = 4, /** Draws nothing: only lights the dark (Darkness.ts). */ Light = 5 }
 
 const MAX = 6000;
 
@@ -31,7 +31,7 @@ const vert = /* glsl */ `
     corner = vec2(c * corner.x - s * corner.y, s * corner.x + c * corner.y);
     vec4 mv = modelViewMatrix * vec4(iPos, 1.0);
     mv.xy += corner;           // camera-facing: the camera never rotates
-    gl_Position = projectionMatrix * mv;
+    gl_Position = iShape > 4.5 ? vec4(9.0, 9.0, 9.0, 1.0) : projectionMatrix * mv;
   }
 `;
 
@@ -40,6 +40,7 @@ const frag = /* glsl */ `
   varying vec4 vColor;
   varying float vShape;
   varying vec2 vAspect;
+  uniform float uDim;
   void main() {
     vec2 p = vUv;
     float a = 0.0;
@@ -75,7 +76,7 @@ const frag = /* glsl */ `
     vec3 col = vColor.rgb * a + hot * vColor.a;
     float alpha = a * vColor.a;
     if (alpha < 0.002) discard;
-    gl_FragColor = vec4(col * vColor.a, 1.0);
+    gl_FragColor = vec4(col * vColor.a * uDim, 1.0);
   }
 `;
 
@@ -87,6 +88,9 @@ export class Sprites {
   private shape: Float32Array;
   private geo: THREE.InstancedBufferGeometry;
   private n = 0;
+
+  /** Overall brightness (Darkness.ts turns the glow down in a blackout). */
+  readonly dim = { value: 1 };
 
   constructor(scene: THREE.Scene, renderOrder = 20) {
     const base = new THREE.PlaneGeometry(1, 1);
@@ -107,7 +111,7 @@ export class Sprites {
     this.geo.setAttribute('iColor', mk(this.color, 4));
     this.geo.setAttribute('iShape', mk(this.shape, 1));
     const mat = new THREE.ShaderMaterial({
-      vertexShader: vert, fragmentShader: frag,
+      uniforms: { uDim: this.dim }, vertexShader: vert, fragmentShader: frag,
       transparent: true, depthWrite: false, depthTest: false,
       blending: THREE.AdditiveBlending,
     });
@@ -129,6 +133,11 @@ export class Sprites {
     this.size[i * 3] = len; this.size[i * 3 + 1] = wid; this.size[i * 3 + 2] = rot;
     this.color[i * 4] = r; this.color[i * 4 + 1] = g; this.color[i * 4 + 2] = b; this.color[i * 4 + 3] = alpha;
     this.shape[i] = shape;
+  }
+
+  /** An invisible light of radius r: shows the world around (x, y) during a blackout. */
+  light(x: number, y: number, r: number, strength: number) {
+    this.push(x, y, 0, r * 2, r * 2, 0, 0, 0, 0, strength, Shape.Light);
   }
 
   pushC(x: number, y: number, z: number, len: number, wid: number, rot: number,

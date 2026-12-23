@@ -69,8 +69,14 @@ Boss.ts is the engine (health, attack timing, shedding sight words, death);
 bossDefs.ts describes each creature: model, hit zones (fixed or following a
 socket on a moving part), attack cycle per health phase, and a pose function.
 Each guards a core behind something that opens (`open`: jaws / ribcage / shell).
-Sector 1 The Maw, 2 The Hollow Choir (organ-pipe rain, rib doors, skull beam),
-3 The Brood Mother (lunging heads, tail sweep, births spore mines).
+Sector 1 The Maw, 2 The Last Light (anglerfish, below), 3 The Hollow Choir
+(organ-pipe rain, rib doors, skull beam), 4 The Brood Mother (lunging heads, tail
+sweep, births spore mines).
+
+The Last Light sets `lightsOut`: the arena goes black (`render/Darkness.ts`), the
+lure lights it in bursts, and the boss only takes damage while lit. Its walls
+(`Course.enterLair`) are scenery with no collision, and the sky behind them is not
+drawn. Keep bursts seconds apart: never strobe the screen (photosensitivity).
 
 ## Letter offering rules (`game/WordPlanner.ts`)
 Initial comes from a real word. Every offered vowel can still make a real word.

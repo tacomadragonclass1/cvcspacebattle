@@ -3,7 +3,7 @@
 import type { CaveStyle } from './caverns';
 
 export interface WaveDef {
-  kind: 'drone' | 'swarm' | 'lancer' | 'spore';
+  kind: 'drone' | 'swarm' | 'lancer' | 'spore' | 'jelly' | 'eel' | 'slug';
   count: number;
   /** seconds between waves of this kind during the letter phases */
   every: number;
@@ -21,8 +21,8 @@ export interface SectorDef {
   waves: WaveDef[];
   /** What this sector's caves look like and which pieces they're built from. */
   cave: CaveStyle;
-  /** kind = which guardian (game/bossDefs.ts): 'maw' | 'choir' | 'brood'. */
-  boss: { kind: string; hp: number; tint: number; aggression: number };
+  /** kind = which guardian (game/bossDefs.ts): 'maw' | 'angler' | 'choir' | 'brood'. */
+  boss: { kind: string; hp: number; tint: number; aggression: number; /** body size on the first loop */ size: number };
 }
 
 /**
@@ -30,7 +30,7 @@ export interface SectorDef {
  * bad guys show up (0.7 = 30% fewer) — both flying waves and cave turrets.
  * After that it's the full numbers in the tables below. Bosses are unaffected.
  */
-export const EASY_START = { sectors: 3, enemies: 0.7 };
+export const EASY_START = { sectors: 4, enemies: 0.7 };
 
 export const SECTORS: SectorDef[] = [
   {
@@ -40,7 +40,18 @@ export const SECTORS: SectorDef[] = [
     waves: [{ kind: 'drone', count: 2, every: 8 }, { kind: 'swarm', count: 5, every: 12 }, { kind: 'lancer', count: 2, every: 14 }],
     // open reef: slate rock, teal bioluminescent veins, space visible behind
     cave: { rock: 0x34405a, glow: 0x2fd9ff, enclosed: false, pool: ['winding', 'bunkers', 'pillars', 'fork', 'climb', 'pinch', 'descent'], length: 3 },
-    boss: { kind: 'maw', hp: 220, tint: 0xff3fb4, aggression: 1 },
+    boss: { kind: 'maw', hp: 220, tint: 0xff3fb4, aggression: 1, size: 1 },
+  },
+  {
+    // you fly INTO something alive: breathing walls, and creatures instead of machines
+    name: 'THE LIVING DEEP',
+    nebula: 'nebula_d', planet: 'planet_d', planetTint: 0xffffff,
+    fog: 0x1c0a1e, keyLight: 0xffe9d2, rimLight: 0xff8fb0, enemyTint: 0xffc04a,
+    waves: [{ kind: 'jelly', count: 3, every: 9 }, { kind: 'eel', count: 5, every: 12 }, { kind: 'slug', count: 2, every: 11 }],
+    cave: { rock: 0xe0705c, glow: 0xffb84a, enclosed: true, living: true, pool: ['winding', 'chamber', 'bunkers', 'fork', 'climb', 'descent', 'pinch'], length: 4 },
+    // the lights go out: it can only be hit while its own lure is lit, about
+    // half the time, so its health is lower than its neighbours'
+    boss: { kind: 'angler', hp: 170, tint: 0xd8ff9a, aggression: 1, size: 1 },
   },
   {
     name: 'EMBER REACH',
@@ -49,7 +60,7 @@ export const SECTORS: SectorDef[] = [
     waves: [{ kind: 'swarm', count: 5, every: 10.5 }, { kind: 'drone', count: 2, every: 8 }, { kind: 'spore', count: 3, every: 13 }, { kind: 'lancer', count: 2, every: 17 }],
     // enclosed volcanic caverns: rust rock, molten veins, a rock wall behind
     cave: { rock: 0x4a2e28, glow: 0xff6a1a, enclosed: true, pool: ['chamber', 'bunkers', 'winding', 'fork', 'descent', 'pinch', 'climb'], length: 4 },
-    boss: { kind: 'choir', hp: 300, tint: 0x7dff6a, aggression: 1.15 },
+    boss: { kind: 'choir', hp: 300, tint: 0x7dff6a, aggression: 1.15, size: 1.15 },
   },
   {
     name: 'THE OSSUARY',
@@ -58,6 +69,6 @@ export const SECTORS: SectorDef[] = [
     waves: [{ kind: 'swarm', count: 5, every: 11 }, { kind: 'lancer', count: 2, every: 12 }, { kind: 'spore', count: 2, every: 14 }, { kind: 'drone', count: 2, every: 10 }],
     // bone caverns: pale grey-green rock with sickly green veins, enclosed
     cave: { rock: 0x4d5048, glow: 0x7dff6a, enclosed: true, pool: ['bunkers', 'winding', 'fork', 'chamber', 'climb', 'pillars', 'descent', 'pinch'], length: 4 },
-    boss: { kind: 'brood', hp: 340, tint: 0x2fffd0, aggression: 1.3 },
+    boss: { kind: 'brood', hp: 340, tint: 0x2fffd0, aggression: 1.3, size: 1.3 },
   },
 ];

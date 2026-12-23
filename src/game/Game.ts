@@ -72,6 +72,7 @@ export class Game {
 
   constructor(public stage: Stage, public audio: Audio, public input: Input, public hud: Hud) {
     this.sprites = new Sprites(stage.scene);
+    stage.darkness.useSprites(this.sprites);
     this.particles = new Particles(this.sprites);
     this.backdrop = new Backdrop(stage, this.sprites);
     this.player = new Player(this);
@@ -129,7 +130,8 @@ export class Game {
 
     this.director.update(dt);
     this.course.update(dt);
-    this.backdrop.dustOn = this.course.rocky ? 0 : 1;
+    this.backdrop.dustOn = this.course.rocky || this.stage.darkness.dark > 0.2 ? 0 : 1;
+    this.backdrop.covered = this.course.walledIn;
     this.backdrop.update(dt, this.course.vx, this.course.vy);
     this.player.update(dt);
     this.course.collideShip();

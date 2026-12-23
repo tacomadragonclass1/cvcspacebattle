@@ -32,6 +32,13 @@ PALETTE = {
     "flesh":      ((0.6, 0.33, 0.43, 1), 0.0, 0.55, None, 0),
     "biomech":    ((0.05, 0.05, 0.06, 1), 0.7, 0.25, None, 0),
     "bonegrey":   ((0.5, 0.48, 0.44, 1), 0.2, 0.4, None, 0),
+    # the living sector (living.py): one skin and one eye material per creature
+    **{f"living_{n}": ((0.85, 0.42, 0.4, 1), 0.0, 0.4, None, 0) for n in ("gazer", "slug", "bell", "eel", "polyp")},
+    **{f"eye_{n}": ((0.9, 0.7, 0.2, 1), 0.0, 0.1, None, 0) for n in ("gazer", "slug", "eel")},
+    # the anglerfish (angler.py): skin, jaw lining, lure, eyes, glassy teeth
+    **{f"living_{n}": ((0.25, 0.12, 0.22, 1), 0.0, 0.4, None, 0) for n in ("angler", "lure")},
+    "eye_angler": ((0.8, 0.85, 0.7, 1), 0.0, 0.1, None, 0),
+    "fang":       ((0.85, 0.85, 0.75, 1), 0.0, 0.1, None, 0),
 }
 
 
@@ -201,12 +208,12 @@ def root(name):
     return r
 
 
-def export(path):
+def export(path, **kw):
     path = os.path.join(ROOT, path)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", export_apply=True,
                               export_yup=True, export_extras=False, export_cameras=False,
-                              export_lights=False)
+                              export_lights=False, **kw)
     print("EXPORTED", path, os.path.getsize(path))
 
 

@@ -13,7 +13,7 @@ import type { EnemyKind } from './Enemies';
  * do little while it's shut and a lot while it's open. The attacks that open
  * it are the dangerous ones, so the reward for hitting hard is standing in front.
  */
-export type Attack = 'bloom' | 'volley' | 'beam' | 'minions' | 'rain' | 'sweep' | 'lunge' | 'grab' | 'sting';
+export type Attack = 'bloom' | 'volley' | 'beam' | 'minions' | 'rain' | 'sweep' | 'lunge' | 'grab' | 'sting' | 'chomp';
 
 export interface Zone {
   /** Fixed point in model space (x, y)... */
@@ -44,6 +44,10 @@ export interface BossDef {
   volleySockets: string[];
   rainSockets?: string[];
   minion: EnemyKind;
+  /** Where minions come out (default 'tail'). */
+  minionSocket?: string;
+  /** Fought in a blackout: its lure is the only light, and it can only be hit while lit. */
+  lightsOut?: boolean;
   minionCount: number;
   /** Animate the model's nodes from the boss state (called every frame). */
   pose(b: Boss, m: ModelInstance, dt: number): void;
@@ -58,6 +62,44 @@ function base(o: THREE.Object3D) {
 }
 
 export const BOSSES: Record<string, BossDef> = {
+  // ------------------------------------------------------------ THE LAST LIGHT
+  // An anglerfish. The world goes black; every attack begins with its lure
+  // flaring, which lights the whole arena (and makes the fish hittable), and
+  // ends with the light snapping off. See Boss.ts, "lights out".
+  angler: {
+    name: 'THE LAST LIGHT', model: 'boss_angler', scale: 1, fightX: 8.4, yRange: [-6.5, 4.0],
+    zones: [
+      { at: [-1.5, -0.6], r: 1.05, mul: 1 },    // heart, down its throat
+      { at: [-2.4, 1.3], r: 1.3, mul: 0.6 },    // snout
+      { at: [-3.0, -2.2], r: 1.2, mul: 0.6 },   // lower jaw
+      { at: [0.6, 0.5], r: 2.4, mul: 0.6 },     // head
+      { at: [3.0, 0.2], r: 2.0, mul: 0.6 },     // body
+    ],
+    schedule: [
+      ['volley', 'chomp', 'bloom'],
+      ['minions', 'chomp', 'volley', 'bloom'],
+      ['beam', 'chomp', 'bloom', 'minions', 'chomp', 'volley'],
+    ],
+    plates: ['plate_0', 'plate_1', 'plate_2', 'plate_3', 'plate_4', 'plate_5'],
+    fling: /^(plate_|teeth_|jaw$|lure_1$)/,
+    volleySockets: ['vent_0', 'vent_1', 'vent_2', 'vent_3'],
+    minion: 'eel', minionSocket: 'mouth', minionCount: 4, lightsOut: true,
+    pose(b, m) {
+      const t = b.t;
+      m.root.rotation.y = 0.42 + Math.sin(t * 0.5) * 0.08;      // turned toward us: both rows of teeth show
+      m.root.rotation.z += b.lean;
+      const jaw = m.node('jaw');
+      if (jaw) jaw.rotation.z = -0.1 + b.open * 0.5 + Math.sin(t * 1.7) * 0.025;
+      // the stalk whips a little behind the body, and the bulb hangs and swings
+      for (let i = 0; i < 3; i++) {
+        const n = m.node(`lure_${i}`);
+        if (n) n.rotation.z = base(n).rz + Math.sin(t * 1.5 - i * 0.8) * 0.05 * (i + 1) - b.lean * 0.5;
+      }
+      const bulb = m.node('bulb');
+      if (bulb) bulb.rotation.z = base(bulb).rz + Math.sin(t * 1.9 - 2.4) * 0.22 - b.lean;
+    },
+  },
+
   // ------------------------------------------------------------------ THE MAW
   maw: {
     name: 'THE MAW', model: 'boss', scale: 1, fightX: 9.6, yRange: [-7.5, 6.5],

@@ -211,6 +211,24 @@ export class Audio {
     this.tone('sawtooth', 105, 55, 1.4, 0.12, 0.1);
   }
 
+  // --- the blackout fight
+  /** The lights die: everything winds down, and the music goes under for a while. */
+  powerDown(hush = 4) {
+    this.tone('sawtooth', 420, 28, 1.5, 0.16);
+    this.tone('square', 210, 22, 1.7, 0.08, 0.05);
+    this.noise(1.2, 0.16, 5000, 80, 0.8);
+    const t = this.ctx.currentTime, g = this.music.gain;
+    g.cancelScheduledValues(t);
+    g.setTargetAtTime(0.03, t + 0.3, 0.4);
+    g.setTargetAtTime(0.32, t + hush, 0.3);
+  }
+  heartbeat(vol = 0.5) { this.tone('sine', 62, 34, 0.2, vol); this.tone('sine', 54, 30, 0.24, vol * 0.75, 0.24); }
+  /** The lure wakes: a small glassy shimmer, the warning before the light. */
+  lureTell() { [1244.5, 1661.2, 1864.7].forEach((f, i) => this.tone('sine', f, f * 1.01, 0.5, 0.035, i * 0.09)); }
+  lampOn() { this.tone('sine', 70, 40, 0.5, 0.35); this.noise(0.35, 0.16, 900, 7000, 1.5, 0, 'bandpass'); this.tone('triangle', 932, 930, 0.7, 0.05); }
+  lampOff() { this.tone('square', 900, 40, 0.13, 0.06); this.noise(0.1, 0.12, 4000, 200); }
+  chomp() { this.noise(0.09, 0.5, 5000, 300, 1); this.tone('square', 170, 40, 0.16, 0.25); this.tone('sine', 90, 28, 0.5, 0.5, 0.02); }
+
   charge(dur: number) { this.tone('sawtooth', 80, 900, dur, 0.06); }
   beam() { this.noise(0.9, 0.3, 1200, 300, 3, 0, 'bandpass'); this.tone('sawtooth', 90, 70, 0.9, 0.15); }
 

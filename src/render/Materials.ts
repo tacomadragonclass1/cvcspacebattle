@@ -66,6 +66,28 @@ function hdr(hex: number, k: number) {
  */
 export const plasmaTime = { value: 0 };
 
+/**
+ * One moving point light, for living skin only: the anglerfish's lure. A real
+ * three.js light would make every shader in the game compile again; this is two
+ * shared uniforms that cost nothing while the strength (w) is 0.
+ * uLamp.xyz is in VIEW space (Darkness.ts converts it every frame).
+ */
+export const lamp = { uLamp: { value: new THREE.Vector4(0, 0, 0, 0) }, uLampColor: { value: new THREE.Color(0xffffff) } };
+const lampHead = /* glsl */ `uniform vec4 uLamp; uniform vec3 uLampColor;`;
+/** `skin` is the surface colour, `ao` how open it is, `gloss` how sharp the wet highlight is. */
+const lampLight = (ao: string, gloss: string, wet: string) => /* glsl */ `
+  if (uLamp.w > 0.001) {
+    vec3 lv = uLamp.xyz + vViewPosition;
+    float ld = length(lv); lv /= ld;
+    float fall = uLamp.w / (1.0 + ld * ld * 0.055);
+    // a soft wrap, so the light creeps a little round the folds
+    float nl = saturate((dot(normal, lv) + 0.18) / 1.18);
+    float open = ${ao};
+    vec3 hv = normalize(lv + normalize(vViewPosition));
+    float sp = pow(saturate(dot(normal, hv)), ${gloss}) * ${wet};
+    totalEmissiveRadiance += uLampColor * fall * open * nl * (diffuseColor.rgb + sp);
+  }`;
+
 function plasma(hex: number) {
   const color = new THREE.Color(hex).multiplyScalar(4);
   const m = new THREE.ShaderMaterial({
@@ -158,6 +180,230 @@ function ribbed<T extends THREE.MeshStandardMaterial>(m: T, freq: number, depth:
   return m;
 }
 
+// ================================================================ living tissue
+/**
+ * The living sector's creatures (tools/blender/living.py). Their meshes are one
+ * fused skin with no bones: ALL the motion is here, in the vertex shader, driven
+ * by what the modeller painted on each vertex:
+ *
+ *   color.r openness   color.g thinness   color.b glow   color.a flex (loose tip = 1)
+ *   uv.x    tint (body colour -> tip colour)             uv.y    phase
+ *
+ * The eyes run the same motion, so a ball stays seated on its waving stalk.
+ */
+export interface LivingLook {
+  deep: number; body: number; tip: number; glow: number;
+  /** sway: loose parts wave. swim: the whole body ripples. squeeze: jellyfish pump. breathe: slow swell. */
+  sway: number; swim: number; squeeze: number; breathe: number;
+}
+export const LIVING: Record<'gazer' | 'slug' | 'bell' | 'eel' | 'polyp' | 'lairPolyp' | 'angler' | 'lure', LivingLook> = {
+  gazer: { deep: 0x2c0d3e, body: 0x9c3450, tip: 0xf08a48, glow: 0xc8ff3a, sway: 0.2, swim: 0, squeeze: 0, breathe: 0.03 },
+  slug: { deep: 0x1c0e4a, body: 0x6a2f8e, tip: 0xf0603c, glow: 0xffb02a, sway: 0.16, swim: 0.17, squeeze: 0, breathe: 0.012 },
+  bell: { deep: 0x4a0f3c, body: 0xc8405a, tip: 0xf7a070, glow: 0xffc04a, sway: 0.24, swim: 0, squeeze: 0.2, breathe: 0 },
+  eel: { deep: 0x0c2a4a, body: 0x1f6f86, tip: 0xff6a4a, glow: 0xd8ff5a, sway: 0.12, swim: 0.2, squeeze: 0, breathe: 0 },
+  polyp: { deep: 0x1e3a10, body: 0x5a7f1c, tip: 0xc4e04a, glow: 0xffd05a, sway: 0.1, swim: 0, squeeze: 0, breathe: 0.02 },
+  // what grows in the guardian's lair: dusky, so nothing in there outshines her
+  lairPolyp: { deep: 0x160c2c, body: 0x3a2458, tip: 0x6c4a78, glow: 0x3f8f8a, sway: 0.1, swim: 0, squeeze: 0, breathe: 0.02 },
+  // the guardian: near-black skin that only shows its colours when her own light falls on it
+  angler: { deep: 0x120a26, body: 0x4a2650, tip: 0xc8503c, glow: 0x9dffb0, sway: 0.3, swim: 0, squeeze: 0, breathe: 0.03 },
+  lure: { deep: 0x241238, body: 0x6a3a5c, tip: 0xffd9a0, glow: 0xe6ffb0, sway: 0.3, swim: 0, squeeze: 0, breathe: 0 },
+};
+
+const livingMotion = /* glsl */ `
+  attribute vec4 color;
+  uniform float uTime; uniform float uSeed; uniform vec4 uMove;
+  varying vec4 vSkin; varying vec2 vTone; varying vec3 vObj; varying vec3 vObjN;
+  // one swim stroke: a quick squeeze, then a long glide open
+  float stroke(float t) { float f = fract(t); return smoothstep(0.0, 0.22, f) * (1.0 - smoothstep(0.22, 1.0, f)); }
+  vec3 livingMove(vec3 p, vec3 n) {
+    float t = uTime + uSeed * 17.0, f = color.a, ph = uv.y * 6.283;
+    // loose parts wave, and the wave travels outward along them (tips lag their base)
+    float lag = t * 2.1 + ph - f * 2.6;
+    p += uMove.x * f * vec3(sin(lag * 0.83 + 1.3) * 0.7, sin(lag), cos(lag * 0.71 + ph) * 0.8);
+    // the whole body ripples from the head back
+    p.y += uMove.y * sin(t * 3.4 - p.x * 1.9) * (0.45 + 0.35 * abs(p.x));
+    // pump: the hem draws in and the whole bell stretches forward; the arms lag behind it
+    float s = stroke(t * 0.62 - f * 0.16) * uMove.z;
+    float hem = smoothstep(-1.1, 0.35, p.x) * (1.0 - smoothstep(0.5, 1.6, p.x) * 0.6);
+    p.yz *= 1.0 - s * 1.6 * hem;
+    p.x -= s * (0.9 * (1.0 - hem) + 0.2);
+    // breathing
+    p += n * uMove.w * (0.5 + 0.5 * sin(t * 1.7 + p.y * 1.5)) * (1.0 - f);
+    return p;
+  }`;
+
+function livingUniforms(l: LivingLook) {
+  return { uTime: plasmaTime, uSeed: { value: Math.random() }, uFlare: { value: 0 }, uMove: { value: new THREE.Vector4(l.sway, l.swim, l.squeeze, l.breathe) } };
+}
+
+/** The swim stroke of a `squeeze` creature, 0..1, matching the shader: 1 = mid-squeeze. */
+export function livingStroke(seed: number) {
+  const f = ((plasmaTime.value + seed * 17) * 0.62) % 1;
+  const sm = THREE.MathUtils.smoothstep;
+  return sm(f, 0, 0.22) * (1 - sm(f, 0.22, 1));
+}
+
+/** Wet, translucent skin: light glows through the thin parts, creases go deep, spots shimmer. */
+export function living(l: LivingLook) {
+  const m = new THREE.MeshPhysicalMaterial({
+    color: 0xffffff, roughness: 0.48, metalness: 0, clearcoat: 0.75, clearcoatRoughness: 0.3, envMapIntensity: 0.65,
+  });
+  const u = {
+    ...livingUniforms(l),
+    uDeep: { value: new THREE.Color(l.deep) }, uBody: { value: new THREE.Color(l.body) },
+    uTip: { value: new THREE.Color(l.tip) }, uLit: { value: new THREE.Color(l.glow) },
+    ...lamp,
+  };
+  m.userData.living = u;
+  m.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, u);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\n' + livingMotion)
+      .replace('#include <begin_vertex>', `vec3 transformed = livingMove(position, normal);
+        vSkin = color; vTone = uv; vObj = position; vObjN = normal;`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+        varying vec4 vSkin; varying vec2 vTone; varying vec3 vObj; varying vec3 vObjN;
+        uniform float uTime; uniform float uSeed; uniform float uFlare; uniform vec3 uDeep; uniform vec3 uBody; uniform vec3 uTip; uniform vec3 uLit;
+        ${lampHead}
+        float lh(vec3 p) { return fract(sin(dot(p, vec3(12.9, 78.2, 37.7))) * 43758.5); }
+        float ln(vec3 p) {
+          vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(mix(lh(i), lh(i + vec3(1,0,0)), f.x), mix(lh(i + vec3(0,1,0)), lh(i + vec3(1,1,0)), f.x), f.y),
+                     mix(mix(lh(i + vec3(0,0,1)), lh(i + vec3(1,0,1)), f.x), mix(lh(i + vec3(0,1,1)), lh(i + vec3(1,1,1)), f.x), f.y), f.z);
+        }
+        uniform mat3 normalMatrix;
+        vec3 lnSlope(vec3 p) {
+          vec3 i = floor(p), f = fract(p), u = f * f * (3.0 - 2.0 * f), du = 6.0 * f * (1.0 - f);
+          float a = lh(i), b = lh(i + vec3(1,0,0)), c = lh(i + vec3(0,1,0)), d = lh(i + vec3(1,1,0));
+          float e = lh(i + vec3(0,0,1)), g = lh(i + vec3(1,0,1)), h = lh(i + vec3(0,1,1)), k = lh(i + vec3(1,1,1));
+          return du * vec3(
+            mix(mix(b - a, d - c, u.y), mix(g - e, k - h, u.y), u.z),
+            mix(mix(c - a, d - b, u.x), mix(h - e, k - g, u.x), u.z),
+            mix(mix(e - a, g - b, u.x), mix(h - c, k - d, u.x), u.y));
+        }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        float mott = ln(vObj * 3.1) * 0.65 + ln(vObj * 8.3) * 0.35;
+        // colour spots, as on an octopus: they swell and shrink in slow patches
+        float puff = 0.62 + 0.07 * sin(uTime * 1.1 + uSeed * 30.0 + vObj.x * 2.0 + vObj.y * 1.4);
+        float spot = smoothstep(puff, puff + 0.07, ln(vObj * 7.0 + 11.0));
+        float belly = smoothstep(0.5, -0.9, vObjN.y);
+        vec3 skin = mix(uBody, uDeep, smoothstep(0.35, 0.75, mott) * 0.55 + belly * 0.3);
+        skin = mix(skin, uDeep * 0.8, spot * 0.75 * (1.0 - vTone.x * 0.7));
+        skin = mix(skin, uTip, smoothstep(0.2, 1.0, vTone.x) * (0.8 + 0.2 * mott));
+        // creases hold saturated, dark colour: never grey
+        skin *= mix(uDeep * 1.2 + 0.05, vec3(1.0), smoothstep(0.1, 0.8, vSkin.r));
+        diffuseColor.rgb = skin;`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        {
+          // pebbled, pored skin; fades out before the pebbles get smaller than a few pixels.
+          // The noise hands back its own slope, so this is smooth at any size (no screen-space blocks).
+          float px = length(fwidth(vObj));
+          vec3 gr = lnSlope(vObj * 13.0) * (0.585 * (1.0 - smoothstep(0.025, 0.06, px)))
+                  + lnSlope(vObj * 5.0 + 3.0) * (0.4 * (1.0 - smoothstep(0.07, 0.15, px)));
+          vec3 on = normalize(vObjN);
+          normal = normalize(normal - normalMatrix * (gr - on * dot(gr, on)) / max(length(normalMatrix[0]), 1e-6));
+        }`)
+      .replace('#include <clearcoat_normal_fragment_maps>', '#include <clearcoat_normal_fragment_maps>\n clearcoatNormal = normalize(mix(clearcoatNormal, normal, 0.6));')
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        float face = saturate(dot(normal, normalize(vViewPosition)));
+        float edge = pow(1.0 - face, 2.2);
+        // light coming THROUGH: thin parts and silhouettes glow with their own colour
+        vec3 through = mix(uBody, uTip, 0.35 + 0.65 * vTone.x);
+        totalEmissiveRadiance += through * through * (vSkin.g * 0.1 + edge * (0.25 + vSkin.g * 0.45));
+        // living light: a slow wave of it runs through the body
+        float beat = 0.55 + 0.45 * sin(uTime * 2.3 + uSeed * 40.0 - vObj.x * 1.6 - vTone.y * 6.283);
+        totalEmissiveRadiance += uLit * pow(vSkin.b, 3.0) * (1.5 * beat + uFlare * 3.0) * (0.25 + 0.75 * face);
+        ${lampLight('smoothstep(0.05, 0.75, vSkin.r)', '38.0', '0.55')}`);
+  };
+  m.customProgramCacheKey = () => 'living-skin';
+  return m;
+}
+
+/**
+ * A wet eye with a lid. The iris is painted around `gaze` (object space), so
+ * game code can make every eye of a creature look at the ship by setting one
+ * vector: material.userData.living.uGaze.
+ */
+export function livingEye(l: LivingLook, milky = false) {
+  const m = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.12, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.04, envMapIntensity: 1.3 });
+  const u = {
+    ...livingUniforms(l), uGaze: { value: new THREE.Vector3(-0.62, 0.05, 0.78).normalize() },
+    uBody: { value: new THREE.Color(l.body) }, uDeep: { value: new THREE.Color(l.deep) }, uLit: { value: new THREE.Color(l.glow) },
+    ...lamp, uMilky: { value: milky ? 1 : 0 },
+  };
+  m.userData.living = u;
+  m.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, u);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\n' + livingMotion)
+      .replace('#include <begin_vertex>', `vec3 transformed = livingMove(position, vec3(0.0));
+        vSkin = color; vTone = uv; vObj = position; vObjN = normal;`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+        varying vec4 vSkin; varying vec2 vTone; varying vec3 vObj; varying vec3 vObjN;
+        uniform float uTime; uniform float uSeed; uniform float uFlare; uniform vec3 uGaze; uniform vec3 uBody; uniform vec3 uDeep; uniform vec3 uLit; uniform float uMilky;
+        ${lampHead}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        vec3 on = normalize(vObjN);
+        // each eye drifts a little on its own, and twitches
+        float ph = vTone.y * 40.0 + uSeed * 9.0;
+        vec3 g = normalize(uGaze + 0.13 * vec3(sin(uTime * 0.9 + ph), cos(uTime * 0.7 + ph), 0.0));
+        float a = acos(clamp(dot(on, g), -1.0, 1.0));
+        vec3 side = normalize(cross(g, vec3(0.0, 1.0, 0.0)));
+        float ang = atan(dot(on, cross(side, g)), dot(on, side));
+        float fib = 0.72 + 0.28 * sin(ang * 23.0 + sin(ang * 7.0) * 2.0);
+        float w = fwidth(a) + 0.01;
+        float iris = 1.0 - smoothstep(0.74 - w, 0.74 + w, a);
+        float pupil = 1.0 - smoothstep(0.33 - w, 0.33 + w, a + 0.2 * uFlare + 0.03 * sin(uTime * 1.3 + ph));
+        vec3 white = mix(vec3(0.95, 0.86, 0.72), uBody, smoothstep(0.8, 1.7, a) * 0.75);
+        vec3 ring = mix(uLit, vec3(1.0, 0.45, 0.08), smoothstep(0.3, 0.72, a)) * fib;
+        ring *= 1.0 - 0.75 * smoothstep(0.62, 0.74, a);
+        vec3 eye = mix(white, ring, iris) * (1.0 - pupil * 0.98);
+        // blind, clouded eyes: a pale film over everything, the pupil a grey ghost under it
+        vec3 film = mix(vec3(0.3, 0.42, 0.34), vec3(0.62, 0.66, 0.46), smoothstep(0.25, 0.62, a)) * (0.7 + 0.3 * fib);
+        film *= 1.0 - 0.8 * smoothstep(0.03, 0.0, abs(a - 0.7));                 // a dark ring round the iris
+        film = mix(vec3(0.05, 0.08, 0.07), film, smoothstep(0.12, 0.34, a));      // the ghost of a pupil
+        film = mix(film, vec3(0.5, 0.36, 0.3), smoothstep(0.7, 1.0, a) * 0.8);
+        film = mix(film, uDeep, smoothstep(1.0, 1.45, a) * 0.9);
+        eye = mix(eye, film, uMilky);
+        // the lid: rests a little low (heavy, watching), and blinks now and then
+        float bt = fract(uTime * 0.21 + vTone.y * 3.7 + uSeed);
+        float blink = smoothstep(0.0, 0.018, bt) * (1.0 - smoothstep(0.03, 0.055, bt));
+        float lidAt = mix(0.62, -1.05, blink);
+        float lid = smoothstep(lidAt - 0.03, lidAt + 0.03, on.y);
+        diffuseColor.rgb = mix(eye, mix(uBody, uDeep, 0.35), lid);`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        totalEmissiveRadiance += ring * iris * (1.0 - pupil) * (1.0 - lid) * (0.55 + uFlare * 2.2) * (1.0 - uMilky * 0.94);
+        ${lampLight('1.0', '240.0', '3.0')}`);
+  };
+  m.customProgramCacheKey = () => 'living-eye';
+  return m;
+}
+
+/** Deep-sea teeth: glass. Dark and stained at the gum, clear along the length, lit edges. u = root -> tip. */
+export function fangGlass() {
+  const m = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.12, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 1.2 });
+  m.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, lamp);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying float vLen;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLen = uv.x;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\nvarying float vLen;\n${lampHead}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        diffuseColor.rgb = mix(vec3(0.16, 0.05, 0.06), vec3(0.52, 0.5, 0.36), smoothstep(0.02, 0.3, vLen));
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78, 0.92, 0.84), smoothstep(0.3, 1.0, vLen));`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        // light runs down the inside of the glass and leaves at the edges and the tip
+        float rimT = pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 2.0);
+        ${lampLight('1.0', '160.0', '2.5')}
+        if (uLamp.w > 0.001) totalEmissiveRadiance += uLampColor * uLamp.w * (rimT * 0.28 + 0.1 * vLen) * vLen * diffuseColor.rgb;`);
+  };
+  m.customProgramCacheKey = () => 'fang-glass';
+  return m;
+}
+
 export type MatFactory = () => THREE.Material;
 
 /** Factories so every model instance can own its materials (hit flashes are per instance). */
@@ -214,6 +460,18 @@ export const MATERIALS: Record<string, MatFactory> = {
   engine_hot: () => new THREE.MeshBasicMaterial({ color: hdr(0xff8a2a, 7) }),
   core: () => plasma(0xff2fa8),
   vent: () => new THREE.MeshBasicMaterial({ color: hdr(0xff8f2a, 2.6) }),
+  living_gazer: () => living(LIVING.gazer),
+  living_slug: () => living(LIVING.slug),
+  living_bell: () => living(LIVING.bell),
+  eye_gazer: () => livingEye(LIVING.gazer),
+  living_angler: () => living(LIVING.angler),
+  living_lure: () => living(LIVING.lure),
+  eye_angler: () => livingEye(LIVING.angler, true),
+  fang: () => fangGlass(),
+  living_eel: () => living(LIVING.eel),
+  living_polyp: () => living(LIVING.polyp),
+  eye_eel: () => livingEye(LIVING.eel),
+  eye_slug: () => livingEye(LIVING.slug),
   crystal: () => new THREE.MeshBasicMaterial({ color: hdr(0xbfe8ff, 2.0) }),
 };
 
@@ -337,3 +595,93 @@ export function caveRock(rock: number, glow: number, back = false, fog = 0x0e123
   return m;
 }
 
+/**
+ * The living sector's walls: the inside of something enormous. Same geometry
+ * and attributes as caveRock, so the collision edge is exactly as readable.
+ * Soft folds run PARALLEL to the tunnel edge (they're drawn from the distance
+ * to it), like the layered bands in art/concepts/living/world.png.
+ *
+ * It breathes: the face swells and sinks. The edge itself (aIn = 0) never
+ * moves, because that is the line the ship collides with.
+ */
+export function caveFlesh(rock: number, glow: number, back = false, fog = 0x1c0a1e, fg = false) {
+  const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5, metalness: 0, envMapIntensity: 0.45, transparent: back });
+  const u = {
+    uTime: plasmaTime, uGlow: { value: new THREE.Color(glow) }, uFog: { value: new THREE.Color(fog) },
+    uBody: { value: new THREE.Color(rock).multiplyScalar(fg ? 0.3 : 1) },          // the lip
+    uViolet: { value: new THREE.Color(back ? 0x35246e : 0x5c2f9a) },
+    uRose: { value: new THREE.Color(back ? 0x54276e : 0x9a3c86) },
+    uTeal: { value: new THREE.Color(back ? 0x1c3a66 : 0x2a5a86) },
+    ...(back ? { ...lamp, uFade: { value: 1 } } : {}),
+  };
+  m.userData.fade = (u as { uFade?: { value: number } }).uFade;
+  m.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, u);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>
+        varying vec3 vRockPos; attribute float aLip; attribute float aIn; varying float vLip; varying float vIn; uniform float uTime;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vRockPos = (modelMatrix * vec4(position, 1.0)).xyz - vec3(modelMatrix[3].xy, 0.0); vLip = aLip; vIn = aIn;
+        transformed.z += smoothstep(0.02, 0.4, aIn) * 0.55 * sin(uTime * 1.25 + position.x * 0.32 + position.y * 0.21);`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+        varying vec3 vRockPos; varying float vLip; varying float vIn;
+        ${back ? `uniform float uFade; ${lampHead}` : ''}
+        uniform float uTime; uniform vec3 uGlow; uniform vec3 uFog; uniform vec3 uBody; uniform vec3 uViolet; uniform vec3 uRose; uniform vec3 uTeal;
+        float rh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float rn(vec2 p) {
+          vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(rh(i), rh(i + vec2(1, 0)), f.x), mix(rh(i + vec2(0, 1)), rh(i + vec2(1, 1)), f.x), f.y);
+        }
+        // x = height of the fold here, y = which fold (hash), z = position across it (0..1)
+        vec3 folds() {
+          vec2 p = vRockPos.xy;
+          float warp = (rn(p * 0.22) - 0.5) * 3.4 + (rn(p * 0.55 + 9.0) - 0.5) * 1.0;
+          ${back
+            ? 'float q = p.y * 0.42 + p.x * 0.1 + warp * 1.1;'
+            : 'float q = vIn * 5.2 + warp * smoothstep(0.0, 0.35, vIn);     // the walls going into the depth stay plain: stripes there show every facet'}
+          float id = floor(q), f = q - id;
+          return vec3(pow(max(sin(f * 3.14159), 0.0), 0.8), rh(vec2(id, 4.7)), f);
+        }
+        vec3 fleshBump(vec3 pos, vec3 n, float h, float k) {
+          vec3 sx = dFdx(pos), sy = dFdy(pos);
+          vec3 r1 = cross(sy, n), r2 = cross(n, sx);
+          float det = dot(sx, r1);
+          return normalize(abs(det) * n - sign(det) * (dFdx(h) * r1 + dFdy(h) * r2) * k);
+        }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        vec3 fd = folds();
+        float deep = clamp((0.5 - vRockPos.z) / 9.0, 0.0, 1.0);
+        float soft = rn(vRockPos.xy * 0.9 + vRockPos.z) * 0.6 + rn(vRockPos.xy * 2.6 - vRockPos.z) * 0.4;
+        float px = length(fwidth(vRockPos.xy));
+        float wrinkle = rn(vec2(fd.z * 7.0 + fd.y * 30.0, (vRockPos.x + vRockPos.y) * 0.9)) * (1.0 - smoothstep(0.05, 0.14, px)) * fd.x;
+        // each fold its own hue: violet, rose or teal; only the edge you fly along is coral
+        vec3 col = mix(uViolet, uRose, smoothstep(0.35, 0.6, fd.y));
+        col = mix(col, uTeal, smoothstep(0.62, 0.76, fd.y) * (1.0 - smoothstep(0.78, 0.8, fd.y)));
+        ${back ? '' : 'col = mix(uBody, col, smoothstep(0.02, 0.26, vIn + max(0.0, -vRockPos.z) * 0.07));'}
+        col *= 0.72 + soft * 0.5;
+        col *= mix(vec3(0.42, 0.3, 0.56), vec3(1.0), smoothstep(0.0, 0.8, fd.x));
+        col *= mix(1.0, 0.3, smoothstep(0.1, 1.0, vIn));          // the bulk recedes
+        diffuseColor.rgb = col;
+        float ht = fd.x * 0.34 * (1.0 - deep * 0.4) + wrinkle * 0.05 + soft * 0.1;`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        normal = fleshBump(-vViewPosition, normal, ht, 1.0);`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        float beat = 0.7 + 0.3 * sin(uTime * 1.25 + vRockPos.x * 0.32 + vRockPos.y * 0.21);
+        ${back ? '' : 'totalEmissiveRadiance += uGlow * smoothstep(0.5, 1.0, vLip) * 0.42 * beat;'}
+        // some folds are lit from inside, and the light travels along them
+        float lamp = smoothstep(0.78, 0.8, fd.y) * pow(fd.x, 7.0) * (1.0 - smoothstep(0.1, 0.75, vIn));
+        float run = pow(0.5 + 0.5 * sin(vRockPos.x * 0.55 - uTime * 1.5 + fd.y * 50.0), 3.0);
+        totalEmissiveRadiance += uGlow * lamp * (0.1 + 0.42 * run) * ${back ? '0.8' : '1.0'};
+        ${back ? lampLight('(0.35 + 0.65 * fd.x)', '30.0', '0.35') : ''}
+        // light bleeding through thin skin at the silhouettes
+        totalEmissiveRadiance += col * pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 3.0) * 0.45;`)
+      .replace('#include <tonemapping_fragment>', `
+        float sink = clamp((0.5 - vRockPos.z) / 9.0, 0.0, 1.0);
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, uFog, clamp(${back ? 'sink * 0.62' : 'pow(sink, 0.7) * 0.95'} + vIn * 0.25, 0.0, 0.92));
+        ${back ? 'gl_FragColor.a = smoothstep(0.0, 1.0, vLip) * uFade;   // the back wall melts into the sky at the mouth' : ''}
+        #include <tonemapping_fragment>`);
+  };
+  m.customProgramCacheKey = () => `cave-flesh-${back}`;
+  return m;
+}

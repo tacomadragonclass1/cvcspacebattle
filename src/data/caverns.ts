@@ -175,6 +175,8 @@ export interface CaveStyle {
   glow: number;
   /** Enclosed caves get a rock back wall (no sky); open reefs show space behind. */
   enclosed: boolean;
+  /** Living tissue instead of rock: folds, breathing walls, polyps (Materials.ts caveFlesh). */
+  living?: boolean;
   pool: string[];
   /** Pieces flown (after the mouth) before the cave may end, however fast the word was built. */
   length: number;

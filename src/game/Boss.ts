@@ -19,6 +19,10 @@ import { BOSSES, BossDef, Attack } from './bossDefs';
  */
 const DROPS = 4;
 
+/** Lights-out fights: seconds the lure glimmers before it flares (the tell), and when the entrance beats fall. */
+const TELL = 0.75;
+const ENTRANCE = { out: 1.3, lure: 3.0, reveal: 5.4, end: 7.0 };
+
 interface Debris { obj: THREE.Object3D; vx: number; vy: number; vz: number; spin: THREE.Vector3; t: number }
 
 const tmp = new THREE.Vector3();
@@ -33,7 +37,7 @@ export class Boss {
   private stateT = 0;
   attack: Attack | null = null;
   private attackT = 0;
-  private attackIdx = 0;
+  private attackIdx = 0; private attackPhase = 0;
   private shotT = 0;
   private sub = 0;
   private rest = 2;
@@ -56,6 +60,13 @@ export class Boss {
   private beam = { warn: 0, fire: 0, y: 0 };
   private aggression = 1;
   private tint = new THREE.Color(0xff3fb4);
+  /** Lights out: is the lure flaring (and the fish hittable) right now, for how long, and how bright is it? */
+  lit = true; private litT = 0; private glow = 0;
+  private darkY = 0; private darkX = 0; private heartT = 0; private told = false;
+  private lairT = false;
+  private decoys: { x: number; y: number }[] = [];
+  /** Body tilt while it swims up or down, radians. */
+  lean = 0; private lastY = 0;
   get name() { return this.def.name; }
   targetsCache: Target[] = [];
 
@@ -79,7 +90,7 @@ export class Boss {
     g.stage.scene.add(this.model.root);
     this.model.root.scale.setScalar(this.S);
     this.plates = this.def.plates.map((n) => this.model.node(n) ?? null);
-    this.grow = 1 + Math.min(0.4, (g.sectorNumber - 1) * 0.15);
+    this.grow = g.loop > 0 ? 1.4 : g.sector.boss.size;
     this.model.root.scale.setScalar(this.S);
     // a bigger body sits further right, so its front stays where the fight is
     this.fightX = this.def.fightX + (this.grow - 1) * 4.5;
@@ -90,16 +101,21 @@ export class Boss {
     this.aggression = aggression * (1 + g.loop * 0.15);
     this.x = 30; this.y = (this.def.yRange[0] + this.def.yRange[1]) / 2; this.t = 0;
     this.state = 'enter'; this.stateT = 0;
-    this.attack = null; this.attackIdx = 0; this.rest = 1.5;
+    this.attack = null; this.attackIdx = 0; this.attackPhase = 0; this.rest = 1.5;
     this.dropsDone = 0; this.open = 0; this.openTarget = 0;
     this.beam.warn = this.beam.fire = 0;
     this.model.root.visible = true;
-    g.audio.roar();
+    this.lit = !this.def.lightsOut; this.litT = 0; this.glow = 0; this.heartT = 0; this.told = false;
+    this.lairT = true;
+    this.decoys = []; this.lean = 0; this.lastY = this.y; this.sub = 0;
+    this.darkY = this.y; this.darkX = 0;
+    if (this.def.lightsOut) this.model.root.visible = false;
+    else g.audio.roar();
   }
 
   /** Damage-able circles in world space; cached per frame by Game. */
   targets(): Target[] {
-    if (this.state !== 'fight') return [];
+    if (this.state !== 'fight' || !this.lit) return [];
     const out: Target[] = [];
     const S = this.S;
     this.model.root.updateMatrixWorld(true);
@@ -124,7 +140,7 @@ export class Boss {
   }
 
   private damage(d: number, hx: number, hy: number, core: boolean) {
-    if (this.state !== 'fight') return;
+    if (this.state !== 'fight' || !this.lit) return;
     const g = this.g;
     this.hp -= d;
     this.flash = Math.min(0.6, this.flash + (core ? 0.25 : 0.08));
@@ -170,6 +186,7 @@ export class Boss {
     this.state = 'dying';
     this.stateT = 0;
     this.attack = null;
+    this.beam.warn = this.beam.fire = 0;      // killed mid-beam: it used to stay on until the last blast
     this.openTarget = 1;
     this.sweepTarget = 0;
     this.surgeTarget = 0; this.clawTarget = 0;
@@ -181,12 +198,19 @@ export class Boss {
   update(dt: number) {
     const g = this.g;
     this.updateDebris(dt);
+    if (this.relief > 0) {
+      // it's dead: the lights come back
+      this.relief = Math.max(0, this.relief - dt / 1.6);
+      const D = g.stage.darkness;
+      D.dark = this.relief; D.power = 2.6 * this.relief;
+    }
     if (this.state === 'off' || this.state === 'dead') return;
     this.t += dt;
     this.stateT += dt;
     this.flash = Math.max(0, this.flash - dt * 9);
 
-    if (this.state === 'enter') {
+    if (this.state === 'enter' && this.def.lightsOut) this.enterDark();
+    else if (this.state === 'enter') {
       const k = Math.min(1, this.stateT / 3.4);
       const e = 1 - Math.pow(1 - k, 3);
       this.x = 30 + (this.fightX - 30) * e;
@@ -198,10 +222,105 @@ export class Boss {
       this.dying(dt);
     }
     this.pose(dt);
+    if (this.def.lightsOut) this.lightUp(dt);
+  }
+
+  // ---------------------------------------------------------------- lights out
+  /**
+   * The entrance: the lights stutter and die, a heartbeat in the black, one small
+   * lonely light drifts in... and then it flares and you see what is holding it.
+   */
+  private enterDark() {
+    const g = this.g, T = this.stateT, E = ENTRANCE, D = g.stage.darkness;
+    // two sags, then gone. Slow on purpose: nothing here may ever strobe.
+    const sag = (at: number, w: number, a: number) => a * Math.max(0, 1 - Math.abs(T - at) / w);
+    D.dark = Math.min(1, Math.max(sag(0.3, 0.25, 0.6), sag(0.8, 0.2, 0.75), THREE.MathUtils.smoothstep(T, 1.0, E.out)));
+    const beat = (i: number, at: number) => T >= at && this.sub === i && !!++this.sub;
+    if (beat(0, 0.75)) g.audio.powerDown(E.reveal - 0.75);
+    if (beat(1, 1.7)) { g.audio.heartbeat(); g.hud.banner('LIGHTS OUT', 'You can only hit it when it glows', 2.8); }
+    if (T > 1.5 && this.lairT) { this.lairT = false; g.course.enterLair(); }
+    if (beat(2, 2.6)) g.audio.heartbeat();
+    if (beat(3, E.lure)) { this.model.root.visible = true; g.audio.lureTell(); }
+    if (beat(4, 3.7)) g.audio.heartbeat(0.55);
+    if (beat(5, 4.6)) g.audio.heartbeat(0.6);
+    const k = THREE.MathUtils.smootherstep(T, E.lure - 0.4, E.reveal - 0.3);
+    this.x = this.fightX + 9 * (1 - k);
+    this.y += Math.sin(this.t * 1.1) * 0.006;
+    if (beat(6, E.reveal)) {
+      this.openTarget = 1;
+      this.flare(true);
+      g.audio.roar();
+      g.stage.addShake(0.7);
+      g.hud.bossBar(true, this.name);
+      g.audio.intensity = 1;
+    }
+    if (T >= E.end) { this.openTarget = 0; this.flare(false); this.state = 'fight'; this.stateT = 0; this.rest = 1.9; this.goDark(); }
+  }
+
+  /** Lure on / off. Everything about being lit hangs off this one switch. */
+  private flare(on: boolean) {
+    if (!this.def.lightsOut || this.lit === on) return;
+    this.lit = on; this.litT = 0;
+    if (on) this.g.audio.lampOn(); else this.g.audio.lampOff();
+  }
+
+  /** The light is gone: pick somewhere else to come back, well away from here. */
+  private goDark() {
+    if (!this.def.lightsOut) return;
+    const extra = ARENA.halfH - (PLAY.halfH + LOOK), [a, b] = this.def.yRange;
+    const lo = a - extra, hi = b + extra;
+    const step = (4 + Math.random() * 4) * (Math.random() < 0.5 ? -1 : 1);
+    this.darkY = this.y + step > hi || this.y + step < lo ? this.y - step : this.y + step;
+    this.darkY = THREE.MathUtils.clamp(this.darkY, lo, hi);
+    this.darkX = Math.random() * 2.5;
+    this.told = false; this.heartT = 0.35;
+    this.decoys = [];
+  }
+
+  /** Every frame: the lamp, the small lights that keep the game readable, and the ship's shadow. */
+  private lightUp(dt: number) {
+    const g = this.g, D = g.stage.darkness, p = g.player, s = g.sprites;
+    this.litT += dt;
+    const tell = this.told && !this.lit;
+    const entering = this.state === 'enter' && !this.lit && this.stateT > ENTRANCE.lure;
+    const want = this.lit ? 1 : tell || entering ? 0.13 : 0;
+    this.glow += (want - this.glow) * (1 - Math.exp(-dt * (this.lit ? 16 : tell || entering ? 5 : 24)));
+    if (this.state === 'dying') {
+      // the lure burns out: brighter and brighter until it takes the dark with it
+      const k = Math.min(1, this.stateT / 2.4);
+      D.power = 1 + k * k * 1.6; D.radius = 11 + k * 14; D.dark = 1;
+    } else {
+      D.power = this.glow * (1 + (this.lit ? 0.35 * Math.exp(-this.litT * 5) : 0));
+      D.radius = this.lit ? 11 : 1.6;
+      if (this.state === 'fight') D.dark = 1;
+    }
+    this.model.root.updateMatrixWorld(true);
+    socketWorld(this.model, 'lure', D.pos);
+    D.ship.set(p.alive ? p.x : -100, p.y);
+    for (const l of this.model.living) l.uFlare.value = Math.min(1, D.power);
+
+    // just enough to play by: the ship, the word it carries, sight words, small fry
+    if (D.dark < 0.05) return;
+    if (p.alive) s.light(p.x, p.y, 3.0, 0.34);
+    for (const m of g.trail.muzzles()) if (m) s.light(m.x, m.y, 1.8, 0.3);
+    for (const w of g.wingmen) s.light(w.x, w.y, 1.6, 0.25);
+    for (const k of g.tokens.list) s.light(k.x, k.y, 3.2, 0.85);
+    for (const e of g.enemies.list) if (e.alive) s.light(e.x, e.y, 2.0, 0.3);
+    // the bait: later on, false lures glimmer along with the real one
+    if (tell || entering) {
+      const c = D.color, a = this.glow / 0.13;
+      const orb = (x: number, y: number) => {
+        s.push(x, y, 0.5, 1.5, 1.5, 0, c.r * 0.9, c.g * 0.9, c.b * 0.9, 0.85 * a, Shape.Orb);
+        s.push(x, y, 0.5, 5, 5, 0, c.r * 0.1, c.g * 0.1, c.b * 0.1, 0.8 * a, Shape.Orb);
+      };
+      orb(D.pos.x, D.pos.y);
+      for (const d of this.decoys) { d.x -= dt * 0.4; orb(d.x, d.y + Math.sin(this.t * 1.9 + d.x) * 0.25); }
+    }
   }
 
   private fight(dt: number) {
     const g = this.g, p = g.player;
+    const dark = !!this.def.lightsOut && !this.lit;
     // movement: slow bob, track the player loosely (strongly while aiming the beam)
     // In the opened-up boss arena the range stretches with it, and the guardian
     // drifts after the ship, so moving up and down drags the whole fight along.
@@ -214,23 +333,46 @@ export class Boss {
     if (this.beam.warn > 0.6) { socketWorld(this.model, 'mouth', tmp); trackY = this.y + (p.y - tmp.y); follow = 3; }
     // the grab lines the claw tips up with the ship
     if (this.attack === 'grab' && this.attackT * this.aggression < 1.1) { this.nodePoint('claw_L', [-2.0, -1.2], tmp); trackY = this.y + (p.y - tmp.y); follow = 2.5; }
+    // unseen, it swims to a new spot; then holds still for the tell, so the light comes on where the glimmer was
+    if (dark) { trackY = this.told ? this.y : this.darkY; follow = 2.6; }
+    // the bite follows the ship's height until it commits
+    if (this.attack === 'chomp') { trackY = this.y + (p.y - (this.y - 0.8)); follow = this.attackT * this.aggression < 0.85 ? 2.2 : 0; }
     this.y += (THREE.MathUtils.clamp(trackY, lo, hi) - this.y) * (1 - Math.exp(-dt * follow));
     this.surge += (this.surgeTarget - this.surge) * (1 - Math.exp(-dt * (this.surgeTarget < this.surge ? 7 : 2.5)));
-    this.x = this.fightX + Math.sin(this.t * 0.31) * 0.8 + this.surge;
+    this.x = this.fightX + Math.sin(this.t * 0.31) * 0.8 + this.surge + this.darkX;
+    this.darkX *= Math.exp(-dt * (this.lit ? 1.5 : 0));
+    this.lean += (THREE.MathUtils.clamp((this.y - this.lastY) / Math.max(dt, 1e-3) * -0.03, -0.22, 0.22) - this.lean) * (1 - Math.exp(-dt * 5));
+    this.lastY = this.y;
 
     // contact damage
     // body contact: one hit, and a shove away from the boss (no repeated draining)
-    if (p.alive) for (const z of this.targetsCache) if (Math.hypot(z.x - p.x, z.y - p.y) < z.r * 0.85 + p.hitR) { p.damage(1); p.knockback(p.x - z.x - 0.5, p.y - z.y); break; }
+    // (a fish that has only just lit up can't hurt you yet: you couldn't have seen it)
+    const solid = !this.def.lightsOut || (this.lit && this.litT > 0.5);
+    if (p.alive && solid) for (const z of this.targetsCache) if (Math.hypot(z.x - p.x, z.y - p.y) < z.r * 0.85 + p.hitR) { p.damage(1); p.knockback(p.x - z.x - 0.5, p.y - z.y); break; }
     for (const z of this.targetsCache) g.hitWingmen(z.x, z.y, z.r * 0.85);
 
     if (this.attack === null) {
       this.openTarget = 0;
       this.sweepTarget = 0;
       this.rest -= dt;
+      if (dark) {
+        if ((this.heartT -= dt) <= 0 && !this.told) { this.heartT = 0.95 - this.phase * 0.15; g.audio.heartbeat(0.3 + this.phase * 0.1); }
+        if (!this.told && this.rest <= TELL) {
+          this.told = true;
+          g.audio.lureTell();
+          for (let i = 0; i < this.phase; i++) {
+            const sy = (i ? -1 : 1) * (this.y > 0 ? -1 : 1);
+            this.decoys.push({ x: this.x - 6 + Math.random() * 5, y: this.y + 3 + sy * (5 + Math.random() * 2) });
+          }
+        }
+      }
       if (this.rest <= 0) {
+        // the angler opens every phase with that phase's new trick
+        if (this.def.lightsOut && this.phase !== this.attackPhase) { this.attackPhase = this.phase; this.attackIdx = 0; }
         const list = this.def.schedule[this.phase];
         this.attack = list[this.attackIdx++ % list.length];
         this.attackT = 0; this.sub = 0; this.shotT = 0;
+        this.flare(true);
         if (this.attack === 'beam') { this.beam.warn = 1.6; g.audio.charge(1.6); }
       }
       return;
@@ -240,8 +382,9 @@ export class Boss {
     switch (this.attack) {
       case 'bloom': {
         this.openTarget = 1;
+        const waves = (this.def.lightsOut ? 2 : 3) + this.phase;      // light comes in short, sharp looks
         this.shotT -= dt;
-        if (this.attackT > 0.5 && this.shotT <= 0 && this.sub < 3 + this.phase) {
+        if (this.attackT > 0.5 && this.shotT <= 0 && this.sub < waves) {
           this.shotT = 0.6 / speedUp;
           socketWorld(this.model, 'core', tmp);
           const n = 8 + this.phase * 2;
@@ -255,13 +398,14 @@ export class Boss {
           g.audio.scatter();
           this.sub++;
         }
-        if (this.sub >= 3 + this.phase && this.shotT < -0.6) this.endAttack();
+        if (this.sub >= waves && this.shotT < (this.def.lightsOut ? -0.1 : -0.6)) this.endAttack();
         break;
       }
       case 'volley': {
-        this.openTarget = 0.15;
+        this.openTarget = this.def.lightsOut ? 0.45 : 0.15;
+        const needles = this.def.lightsOut ? 8 : 12;
         this.shotT -= dt;
-        if (this.shotT <= 0 && this.sub < 12) {
+        if (this.shotT <= 0 && this.sub < needles && (!this.def.lightsOut || this.attackT > 0.45)) {
           this.shotT = (this.sub % 4 === 3 ? 0.55 : 0.14) / speedUp;
           const vs = this.def.volleySockets;
           socketWorld(this.model, vs[this.sub % vs.length], tmp);
@@ -271,7 +415,7 @@ export class Boss {
           g.audio.hit();
           this.sub++;
         }
-        if (this.sub >= 12 && this.shotT <= 0) this.endAttack();
+        if (this.sub >= needles && this.shotT <= 0) this.endAttack();
         break;
       }
       case 'beam': {
@@ -291,16 +435,16 @@ export class Boss {
       }
       case 'minions': {
         // the guard opens to let them out: the core is exposed while it births
-        this.openTarget = this.def.minion === 'spore' ? 0.9 : 0.3;
+        this.openTarget = this.def.minion === 'spore' || this.def.lightsOut ? 0.9 : 0.3;
         this.shotT -= dt;
         const n = this.def.minionCount;
         if (this.attackT > 0.4 && this.shotT <= 0 && this.sub < n) {
           this.shotT = 0.4;
-          socketWorld(this.model, this.def.minion === 'spore' ? 'core' : 'tail', tmp);
+          socketWorld(this.model, this.def.minionSocket ?? (this.def.minion === 'spore' ? 'core' : 'tail'), tmp);
           if (this.def.minion === 'spore') {
             g.enemies.spawn('spore', tmp.x - 1, tmp.y, { baseY: tmp.y + (this.sub - (n - 1) / 2) * 3.2, amp: 0.6, freq: 1, phase: this.sub });
           } else {
-            g.enemies.spawn('swarm', tmp.x, tmp.y, { baseY: tmp.y - 2 - this.sub * 1.5, amp: 2.2, freq: 1.8, phase: this.sub });
+            g.enemies.spawn(this.def.minion, tmp.x, tmp.y, { baseY: this.def.lightsOut ? tmp.y + (this.sub - 1.5) * 1.6 : tmp.y - 2 - this.sub * 1.5, amp: 2.2, freq: 1.8, phase: this.sub });
           }
           g.particles.emit(tmp.x, tmp.y, 1, 0, 0, 0.3, 2.5, this.tint, 2.5, Shape.Flare);
           this.sub++;
@@ -367,6 +511,23 @@ export class Boss {
         else this.endAttack();
         break;
       }
+      case 'chomp': {
+        // THE LAST LIGHT's bite: jaws gape and draw back (the tell, and the best shot at its
+        // heart), then the whole fish comes at you, and the light goes out as the teeth meet
+        const T = this.attackT * speedUp;
+        if (T < 0.95) {
+          this.openTarget = 1.15; this.surgeTarget = 2.4;
+          if (this.sub === 0) { this.sub = 1; g.audio.charge(0.95); }
+        } else if (T < 1.42) {
+          this.surgeTarget = -10.5;
+          if (this.sub === 1) { this.sub = 2; g.audio.roar(); }
+        } else {
+          this.openTarget = 0; this.open = 0.05;
+          g.audio.chomp(); g.stage.addShake(0.6);
+          this.endAttack();
+        }
+        break;
+      }
       case 'sting': {
         // THE BROOD MOTHER's tail: rear back, whip over her back and spit a fan from the blade
         this.openTarget = 0.2;
@@ -407,12 +568,14 @@ export class Boss {
     this.attack = null;
     this.surgeTarget = 0; this.clawTarget = 0;
     this.rest = (1.6 - this.phase * 0.3) / this.aggression;
+    if (this.def.lightsOut) { this.rest = 1.9 - this.phase * 0.1; this.flare(false); this.goDark(); }
   }
 
   private dying(dt: number) {
     const g = this.g;
     this.y += Math.sin(this.stateT * 40) * 0.02;
-    this.flash = 0.5 + Math.random() * 0.5;
+    // in the dark a whole fish flickering white is a strobe: it throbs slowly instead
+    this.flash = this.def.lightsOut ? 0.12 + 0.12 * Math.sin(this.stateT * 6) : 0.5 + Math.random() * 0.5;
     if (Math.random() < dt * 9) {
       const z = this.targetsCache.length ? this.targetsCache[Math.floor(Math.random() * this.targetsCache.length)] : { x: this.x, y: this.y, r: 2 };
       const x = z.x + (Math.random() - 0.5) * z.r * 2, y = z.y + (Math.random() - 0.5) * z.r * 2;
@@ -425,7 +588,7 @@ export class Boss {
       socketWorld(this.model, 'core', tmp);
       g.particles.explosion(tmp.x, tmp.y, 3.2, this.tint.getHex(), 0xffe0b0);
       for (let i = 0; i < 3; i++) g.rings.push({ x: tmp.x, y: tmp.y, t: -i * 0.12, dur: 0.9, size: 16 + i * 8, color: i ? this.tint.getHex() : 0xffffff });
-      g.flash(0.9, 0xffffff);
+      g.flash(this.def.lightsOut ? 0.6 : 0.9, 0xffffff);     // gentler out of the dark
       g.stage.addShake(1.2);
       g.audio.explode(true);
       // throw every detachable part
@@ -442,6 +605,8 @@ export class Boss {
       }
       this.model.root.visible = false;
       this.state = 'dead';
+      this.relief = this.def.lightsOut ? 1 : 0;
+      if (this.def.lightsOut) g.course.leaveLair();
       g.addScore(5000, tmp.x, tmp.y);
       g.onBossDefeated();
     }
@@ -465,7 +630,7 @@ export class Boss {
     // core glow + beam visuals
     const s = g.sprites;
     socketWorld(m, 'core', tmp);
-    s.push(tmp.x, tmp.y, tmp.z + 0.5, 2.4 + this.open * 1.6, 2.4 + this.open * 1.6, 0, this.tint.r * 0.9, this.tint.g * 0.9, this.tint.b * 0.9, 0.5 + this.open * 0.3, Shape.Orb);
+    if (!this.def.lightsOut) s.push(tmp.x, tmp.y, tmp.z + 0.5, 2.4 + this.open * 1.6, 2.4 + this.open * 1.6, 0, this.tint.r * 0.9, this.tint.g * 0.9, this.tint.b * 0.9, 0.5 + this.open * 0.3, Shape.Orb);
     if (this.beam.warn > 0 || this.beam.fire > 0) {
       socketWorld(m, 'mouth', tmp);
       const len = tmp.x + PLAY.halfW + 4;
@@ -489,12 +654,15 @@ export class Boss {
     }
     // damaged: smoke and fire leak from the hull as health drops
     const dmg = 1 - this.hp / this.maxHp;
-    if (this.state === 'fight' && Math.random() < dt * dmg * 14) {
+    if (this.state === 'fight' && this.lit && Math.random() < dt * dmg * 14) {
       const z = this.targetsCache[1 + Math.floor(Math.random() * Math.max(1, this.targetsCache.length - 1))] ?? { x: this.x, y: this.y, r: 2 };
       const x = z.x + (Math.random() - 0.5) * z.r, y = z.y + (Math.random() - 0.5) * z.r;
       g.particles.emit(x, y, 0.8, -2 - Math.random() * 2, 1 + Math.random(), 0.8, 0.5, 0xff8a30, 2.4, Shape.Orb, { grow: 1.2, drag: 1 });
     }
   }
+
+  /** 1 → 0 while the lights come back after a lights-out boss dies. */
+  private relief = 0;
 
   private updateDebris(dt: number) {
     for (let i = this.debris.length - 1; i >= 0; i--) {
@@ -514,6 +682,8 @@ export class Boss {
 
   reset() {
     this.state = 'off';
+    this.relief = 0;
+    this.g.stage.darkness.reset();
     this.model.root.visible = false;
     for (const d of this.debris) d.obj.removeFromParent();
     this.debris = [];
